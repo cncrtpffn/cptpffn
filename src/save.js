@@ -7,6 +7,7 @@ import { PROGRESS_KEY } from './tutorial/progress.js';
 const VERSION = 1;
 const PREFIX = 'catboat.save.';
 export const ASSIST_KEY = 'catboat.assist';
+export const COMPASS_KEY = 'catboat.compass'; // компас вокруг лодки: '0' — выключен
 export const saveKey = (mapId) => PREFIX + mapId;
 const CAM_MODES = ['orbit', 'chase', 'top', 'deck'];
 const RAD = 180 / Math.PI;

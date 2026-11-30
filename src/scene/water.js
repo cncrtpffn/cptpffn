@@ -362,8 +362,9 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
   mesh.frustumCulled = false;
   // после остальной непрозрачной сцены: крышка кокпита лодки (renderOrder 1) уже записала глубину
   mesh.renderOrder = 2;
-  // «дырка» внутри открытых лодок: их крышка по ватерлинии (waterline.js) пишет 1 в стенсил — там воды нет
-  Object.assign(mat, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
+  // «дырка» внутри открытых лодок: их крышка по ватерлинии (waterline.js) пишет 1 в стенсил — там воды нет.
+  // Маска 1: бит 2 — лодка игрока для компаса (boat-compass.js)
+  Object.assign(mat, { stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: THREE.NotEqualStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
 
   // Дальняя вода — плоское кольцо до горизонта, растворяется в тумане. Кольцо с дырой под ближней
@@ -519,7 +520,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
   function degrade() {
     const plain = (src) => {
       const m = new THREE.MeshLambertMaterial({ color: settings.color });
-      for (const k of ['stencilWrite', 'stencilRef', 'stencilFunc', 'stencilFail', 'stencilZFail', 'stencilZPass']) m[k] = src[k];
+      for (const k of ['stencilWrite', 'stencilRef', 'stencilFuncMask', 'stencilFunc', 'stencilFail', 'stencilZFail', 'stencilZPass']) m[k] = src[k];
       return m;
     };
     mesh.material = plain(mat);

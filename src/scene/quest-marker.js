@@ -11,7 +11,7 @@ export function createQuestMarker(scene) {
   group.name = 'quest-marker';
   scene.add(group);
   const ringGeo = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
-  const beamGeo = new THREE.CylinderGeometry(0.18, 0.18, 1, 8, 1, true).translate(0, 0.5, 0);
+  const beamGeo = new THREE.CylinderGeometry(0.27, 0.27, 1, 8, 1, true).translate(0, 0.5, 0);
   const mat = (opacity) => new THREE.MeshBasicMaterial({ color: COLOR, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   const slots = [];
   for (let i = 0; i < SLOTS; i++) {

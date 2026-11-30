@@ -284,9 +284,11 @@ body.touch #warnings, body.touch #paused-chip { top: calc(max(8px, env(safe-area
 .ui-btn.soft { background: var(--card); backdrop-filter: blur(6px); }
 /* авто-матрос: включённый переключатель; при нём ручные шкот, шверт, экипаж и рифы скрыты, шкот заменяет телеграф */
 #btn-assist { display: flex; align-items: center; justify-content: center; }
-#btn-assist.on { animation: assist-pulse 2.4s ease-in-out infinite; }
+/* переключатели (кнопки с aria-pressed): включённый — синий фон, белая иконка; класс blink — ещё и мигает фоном */
+.ui-btn[aria-pressed="true"] { background: var(--true); color: #fff; }
+.ui-btn.blink[aria-pressed="true"] { animation: assist-pulse 2.4s ease-in-out infinite; }
 @keyframes assist-pulse { 0%, 100% { background: #fffaf0; color: var(--ink); } 50% { background: var(--true); color: #fff; } }
-@media (prefers-reduced-motion: reduce) { #btn-assist.on { animation: none; background: var(--true); color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .ui-btn.blink[aria-pressed="true"] { animation: none; } }
 /* подсказка «пора тронуть» (src/physics/trim.js, только без авто-матроса): ряд HUD и трек слайдера пульсируют
    синим кольцом, тач-кнопки — как кнопка авто-матроса, но чаще */
 .ctl.hint { border-radius: 8px; animation: hint-ring 1.2s ease-in-out infinite; }
@@ -442,7 +444,7 @@ body.touch .lil-gui.root:not(.closed) > .title { height: 40px; padding: 0 12px; 
 }
 
 /* --- обучающие квесты (src/ui/quest-ui.js) --- */
-#btn-quests { display: flex; align-items: center; justify-content: center; }
+#btn-quests, #btn-compass { display: flex; align-items: center; justify-content: center; }
 .dot.target { background: #e0a400; }
 #hud-target-row.hidden { display: none; }
 #hud-main.collapsed .readouts #hud-target-row:not(.hidden) { display: flex; }

@@ -22,9 +22,10 @@ import { createObstacles } from './physics/obstacles.js';
 import { LESSONS, MISSIONS, QUESTS, COURSE } from './tutorial/quests.js';
 import { createQuestRunner } from './tutorial/runner.js';
 import { createProgress } from './tutorial/progress.js';
-import { readSave, mergeStart, snapshot, writeSave, exportBundle, importBundle, clearProgress, ASSIST_KEY } from './save.js';
+import { readSave, mergeStart, snapshot, writeSave, exportBundle, importBundle, clearProgress, ASSIST_KEY, COMPASS_KEY } from './save.js';
 import { createQuestUi } from './ui/quest-ui.js';
 import { createQuestMarker } from './scene/quest-marker.js';
+import { createBoatCompass, markBoatStencil } from './scene/boat-compass.js';
 import { MAPS } from './maps/index.js';
 import { FollowCamera } from './scene/camera.js';
 import { Input } from './input.js';
@@ -170,6 +171,7 @@ loading.step('Лодка и брызги');
 await loading.frame();
 const boatMesh = critical('boat', 'лодка', () => createBoatMesh());
 scene.add(boatMesh.group);
+markBoatStencil(boatMesh.group); // лодка поверх компаса у лодки
 // бурун у носа, вдоль борта и у кормы
 const bowWave = optional('bowwave', 'бурун', () => createBowWave(wake, hullGeometry()), () => ({
   mesh: null, lines: null, waterline: { contour: null }, settings: { enabled: false, bow: 1, lumps: 1, waterline: false },
@@ -457,6 +459,26 @@ const quests = optional('quests', 'обучение', () => {
   return q;
 }, () => null);
 register('quests', 'обучение', quests ? [quests.marker.group] : []);
+// компас вокруг лодки: ветер всегда, цель — в задании; переключатель — кнопка и K, по умолчанию включён
+const boatCompass = optional('compass', 'компас у лодки', () => createBoatCompass(scene), () => null);
+if (boatCompass) {
+  const btn = document.getElementById('btn-compass');
+  const setCompass = (v, save = true) => {
+    boatCompass.enabled = v;
+    btn.classList.toggle('on', v);
+    btn.setAttribute('aria-pressed', String(v));
+    if (!save) return;
+    try { localStorage.setItem(COMPASS_KEY, v ? '1' : '0'); } catch { /* хранилище недоступно */ }
+    hud.toast(v ? 'Компас вокруг лодки включён' : 'Компас вокруг лодки выключен');
+  };
+  let on = true;
+  try { on = localStorage.getItem(COMPASS_KEY) !== '0'; } catch { /* хранилище недоступно */ }
+  if ('compass' in P) on = !!P.compass;
+  setCompass(on, false);
+  input.on('compass', () => setCompass(!boatCompass.enabled));
+  btn.addEventListener('click', () => input.trigger('compass'));
+} else document.getElementById('btn-compass').style.display = 'none';
+register('compass', 'компас у лодки', boatCompass ? [boatCompass.group] : []);
 if (quests && P.quest) {
   const qq = quests.runner.get(P.quest);
   if (qq) quests.start(P.quest);
@@ -635,6 +657,7 @@ function step(now) {
     quests.marker.update(halted ? 0 : dt, qTarget, questMarkNow, waves);
     quests.ui.update(quests.runner, qTarget);
   });
+  if (boatCompass) tick('compass', () => boatCompass.update(boat, qTarget, waves));
   tick('hud', () => hud.update({ boat, wind, cameraMode: followCam.mode, assist: assistOn ? assist : null, advice, target: qTarget, highlight: qHighlight }));
   if (touchUi) tick('touchind', () => touchUi.update(boat, assistOn ? assist : null, advice, qHighlight));
   const R = water.reflection;

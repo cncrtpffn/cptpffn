@@ -212,7 +212,7 @@ export function createWaterlineCap(n, { lift = 0.03 } = {}) {
   geo.setIndex(index);
   const mat = new THREE.MeshBasicMaterial({
     colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
-    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+    stencilWrite: true, stencilRef: 1, stencilWriteMask: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = 1;
