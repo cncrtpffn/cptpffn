@@ -152,9 +152,35 @@ if (typeof read === 'function') {
   const html = read('manual.html');
   const bad = [...LESSONS, ...MISSIONS].flatMap((q) => q.steps.map((st) => st.manual).filter((m) => m && !html.includes(`id="${m.slice(1)}"`)));
   check(!bad.length, `ссылки на manual.html: ${bad.length ? 'нет разделов ' + bad.join(', ') : 'все разделы есть'}`);
+  // файлы брифингов (src/tutorial/dialogs/) на месте
+  const missing = [...LESSONS, ...MISSIONS].flatMap((q) => (q.dialogs ?? []).map((d) => d.file)).filter((f) => { try { return !read(`src/tutorial/dialogs/${f}`); } catch { return true; } });
+  check(!missing.length, `файлы брифингов: ${missing.length ? 'нет ' + missing.join(', ') : 'все на месте'}`);
 }
 
 // --- прогресс ---
+out('\n=== Брифинги: события dialog ===');
+{
+  const D = { id: 'dlg', kind: 'lesson', ru: { title: 'Диалоги' },
+    dialogs: [{ on: 'start', file: 'a.html' }, { on: { step: 1 }, file: 'b.html' }],
+    steps: [{ ru: { task: '1' }, check: () => C.reach('A') }, { ru: { task: '2' }, check: () => C.reach('C') }] };
+  const rr = createQuestRunner([D]), b = new Boat();
+  b.reset(0, 0, 0);
+  const ctx = { boat: b, wind: new Wind({ speed: 7, dirDeg: 0, gusts: false }), mark: (id) => MARKS[id], advice: null, assist: null };
+  const files = (evs) => evs.filter((e) => e.type === 'dialog').map((e) => e.dialog.file).join(',');
+  rr.start('dlg', b);
+  let ev = rr.update(0.01, ctx);
+  check(files(ev) === 'a.html' && ev.some((e) => e.type === 'start') && ev.some((e) => e.type === 'step' && e.step === 0), `старт: события start/step 0 и диалог a.html дошли (${ev.map((e) => e.type).join(' ')})`);
+  b.reset(MARKS.A.x, MARKS.A.z, 0);
+  ev = rr.update(0.01, ctx);
+  check(files(ev) === 'b.html', `чекпоинт 1: диалог b.html (${files(ev) || 'нет'})`);
+  rr.retry(b);
+  ev = rr.update(0.01, ctx);
+  check(files(ev) === '' && ev.some((e) => e.type === 'step' && e.retry), 'повтор шага: диалог не повторяется, step с retry');
+  b.reset(0, 0, 0);
+  rr.start('dlg', b);
+  check(files(rr.update(0.01, ctx)) === 'a.html', 'новый старт — диалоги снова');
+}
+
 out('\n=== Прогресс (заглушка хранилища) ===');
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
 let st = mem();

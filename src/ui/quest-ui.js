@@ -1,4 +1,4 @@
-// UI обучающих квестов: меню «Обучение» (курс и миссии), карточка текущего квеста, итог и срыв урока.
+// UI обучающих квестов: меню «Обучение» (курс и миссии), карточка текущего квеста, брифинги, итог и срыв урока.
 // Логика квеста — src/tutorial/runner.js, связка с игрой — main.js (обработчики h).
 // Карточка обновляется каждый кадр — пишем в DOM только изменившееся (как в hud.js).
 import { makeCollapsible } from './collapse.js';
@@ -32,6 +32,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
     card: $('quest-card'), kind: $('qc-kind'), title: $('qc-title'), time: $('qc-time'), steps: $('qc-steps'),
     task: $('qc-task'), fill: $('qc-progress'), say: $('qc-say'), manual: $('qc-manual'), begin: $('qc-begin'), exit: $('qc-exit'),
     result: $('quest-result'), rBadge: $('qr-badge'), rTitle: $('qr-title'), rText: $('qr-text'), rActions: $('qr-actions'),
+    brief: $('quest-brief'), bBadge: $('qb-badge'), bBody: $('qb-body'),
   };
   let tab = 'course', boatPos = null, markPos = null;
   makeCollapsible(el.card, { key: 'quest', title: 'Карточка урока', defaultCollapsed: false });
@@ -79,6 +80,56 @@ export function createQuestUi({ lessons, missions, progress, h }) {
   el.exit.addEventListener('click', () => h.abort());
   el.manual.addEventListener('click', (e) => e.stopPropagation());
 
+  // --- брифинги: HTML-фрагменты src/tutorial/dialogs/<file>; окно открывается сразу (пауза с момента триггера),
+  // текст подгружается и кэшируется; несколько диалогов подряд — очередью ---
+  const DIALOGS = new URL('../tutorial/dialogs/', import.meta.url);
+  const cache = new Map(); // file → Promise<{ html, base }>
+  const loadDialog = (file) => {
+    if (!cache.has(file)) {
+      const url = new URL(file, DIALOGS);
+      cache.set(file, fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`${r.status} ${url.pathname}`);
+        return r.text();
+      }).then((html) => ({ html, base: url })).catch((e) => { cache.delete(file); throw e; }));
+    }
+    return cache.get(file);
+  };
+  const briefQueue = []; // [{ badge, file, onClose }]
+  let briefShown = null;
+  const renderBrief = () => {
+    const b = briefShown;
+    el.bBadge.textContent = b.badge;
+    el.bBody.innerHTML = '<p class="muted">Загрузка…</p>';
+    loadDialog(b.file).then(({ html, base }) => {
+      if (briefShown !== b) return;
+      el.bBody.innerHTML = html;
+      // относительные пути картинок и ссылок — от файла фрагмента, а не от index.html
+      el.bBody.querySelectorAll('[src], [href]').forEach((n) => {
+        for (const a of ['src', 'href']) {
+          const v = n.getAttribute(a);
+          if (v && !/^([a-z]+:|#|\/)/i.test(v)) n.setAttribute(a, new URL(v, base).href);
+        }
+      });
+      el.bBody.querySelectorAll('a[href]:not([href^="#"])').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
+    }).catch((e) => {
+      if (briefShown !== b) return;
+      window.diag?.error('брифинг', e);
+      el.bBody.innerHTML = `<p class="muted">Не удалось загрузить текст брифинга (${esc(b.file)}).</p>`;
+    });
+    el.brief.classList.remove('hidden');
+    el.brief.querySelector('.card').scrollTop = 0;
+  };
+  const closeBrief = () => {
+    if (!briefShown) return;
+    const done = briefShown.onClose;
+    briefShown = briefQueue.shift() ?? null;
+    if (briefShown) renderBrief(); else el.brief.classList.add('hidden');
+    done?.();
+  };
+  $('qb-ok').addEventListener('click', closeBrief);
+  $('qb-close').addEventListener('click', closeBrief);
+  el.brief.addEventListener('click', (e) => { if (e.target === el.brief) closeBrief(); });
+
   // --- итог / срыв ---
   const dialog = (badge, title, text, buttons) => {
     el.rBadge.textContent = badge; el.rTitle.textContent = title; el.rText.innerHTML = text;
@@ -96,6 +147,17 @@ export function createQuestUi({ lessons, missions, progress, h }) {
   const ui = {
     get menuOpen() { return !el.menu.classList.contains('hidden'); },
     get dialogOpen() { return !el.result.classList.contains('hidden'); },
+    get briefOpen() { return !!briefShown; },
+    // брифинг квеста q: dialog — { on, file } из quests.js; onClose — после закрытия окна
+    showBrief(q, dialog, onClose) {
+      const item = { badge: q.kind === 'lesson' ? `Урок ${course.indexOf(q.id) + 1}` : 'Миссия', file: dialog.file, onClose };
+      if (briefShown) briefQueue.push(item); else { briefShown = item; renderBrief(); }
+    },
+    closeBrief,
+    // заранее подгрузить брифинги квеста, чтобы окно не открывалось пустым
+    preloadBriefs(q) { for (const d of q.dialogs ?? []) loadDialog(d.file).catch(() => {}); },
+    // выход из квеста — брифинги больше не нужны
+    clearBriefs() { briefQueue.length = 0; briefShown = null; el.brief.classList.add('hidden'); },
     // boat, mark — чтобы показать расстояние до зон миссий
     openMenu(boat, mark) {
       boatPos = boat ? { x: boat.x, z: boat.z } : null; markPos = mark;

@@ -197,6 +197,16 @@
     </div>
   </div>
 
+  <!-- брифинг квеста: HTML-фрагмент из src/tutorial/dialogs/, игра на паузе (src/ui/quest-ui.js) -->
+  <div id="quest-brief" class="overlay hidden">
+    <div class="card brief-card">
+      <button class="close" id="qb-close" aria-label="Закрыть">✕</button>
+      <span class="badge" id="qb-badge"></span>
+      <div class="brief-body" id="qb-body"></div>
+      <div class="actions"><button id="qb-ok">Продолжить ▶ <kbd class="kbd-only">Space</kbd></button></div>
+    </div>
+  </div>
+
   <!-- итог квеста и срыв урока -->
   <div id="quest-result" class="overlay hidden">
     <div class="card small">

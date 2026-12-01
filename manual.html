@@ -31,6 +31,8 @@
       --force: #e9553b;
       --line: #2c3440;
       --app: #e08a1e;
+      /* стрелки ветра на схемах — как в игре: истинный оранжевый, вымпельный синий */
+      --wind-true: #e08a1e; --wind-app: #2f7fd1;
       font-family: 'Nunito', system-ui, sans-serif;
       color-scheme: light;
     }
@@ -39,7 +41,7 @@
         --bg: #0f1a24; --ink: #e6edf3; --ink-soft: #9aa7b4; --card: rgba(28, 38, 50, 0.92);
         --card-border: rgba(255, 255, 255, 0.08); --accent: #ff7a5c; --true: #6fb3ff; --code: rgba(255, 255, 255, 0.07);
         --game: rgba(111, 179, 255, 0.10);
-        --sea: #1d4a66; --hull: #c9bda6; --wood: #b98552; --sailc: #e8e2d4; --wind: #6fb3ff; --force: #ff7a5c; --line: #e6edf3; --app: #f5a742;
+        --sea: #1d4a66; --hull: #c9bda6; --wood: #b98552; --sailc: #e8e2d4; --wind: #6fb3ff; --force: #ff7a5c; --line: #e6edf3; --app: #f5a742; --wind-true: #f5a742; --wind-app: #6fb3ff;
         color-scheme: dark;
       }
     }
@@ -47,7 +49,7 @@
       --bg: #0f1a24; --ink: #e6edf3; --ink-soft: #9aa7b4; --card: rgba(28, 38, 50, 0.92);
       --card-border: rgba(255, 255, 255, 0.08); --accent: #ff7a5c; --true: #6fb3ff; --code: rgba(255, 255, 255, 0.07);
       --game: rgba(111, 179, 255, 0.10);
-      --sea: #1d4a66; --hull: #c9bda6; --wood: #b98552; --sailc: #e8e2d4; --wind: #6fb3ff; --force: #ff7a5c; --line: #e6edf3; --app: #f5a742;
+      --sea: #1d4a66; --hull: #c9bda6; --wood: #b98552; --sailc: #e8e2d4; --wind: #6fb3ff; --force: #ff7a5c; --line: #e6edf3; --app: #f5a742; --wind-true: #f5a742; --wind-app: #6fb3ff;
       color-scheme: dark;
     }
     * { box-sizing: border-box; }
@@ -90,8 +92,8 @@
     svg.d .soft { fill: var(--ink-soft); font-weight: 600; }
     svg.d .on-sail { fill: #2c3440; }
     svg.d .b { font-weight: 800; }
-    svg.d .w { fill: var(--wind); font-weight: 800; }
-    svg.d .a { fill: var(--app); font-weight: 800; }
+    svg.d .w { fill: var(--wind-true); font-weight: 800; }
+    svg.d .a { fill: var(--wind-app); font-weight: 800; }
     svg.d .f { fill: var(--force); font-weight: 800; }
     svg.d .num { fill: var(--accent); font-weight: 800; }
     svg.d .sea { fill: var(--sea); opacity: 0.55; }
@@ -124,8 +126,8 @@
     svg.d .ce { fill: var(--force); stroke: var(--line); stroke-width: 1; }
     svg.d .clr { fill: var(--wind); stroke: var(--line); stroke-width: 1; }
     svg.d line.wind, svg.d line.app, svg.d line.induced, svg.d line.force, svg.d line.force-soft, svg.d line.force-dash, svg.d line.line { stroke-linecap: round; }
-    svg.d .wind { stroke: var(--wind); stroke-width: 3; marker-end: url(#ah-wind); }
-    svg.d .app { stroke: var(--app); stroke-width: 3.5; marker-end: url(#ah-app); }
+    svg.d .wind { stroke: var(--wind-true); stroke-width: 3; marker-end: url(#ah-wind); }
+    svg.d .app { stroke: var(--wind-app); stroke-width: 3.5; marker-end: url(#ah-app); }
     svg.d .induced { stroke: var(--ink-soft); stroke-width: 2.5; stroke-dasharray: 6 4; marker-end: url(#ah-soft); }
     svg.d .force { stroke: var(--force); stroke-width: 3.5; marker-end: url(#ah-force); }
     svg.d .force-soft { stroke: var(--force); stroke-width: 1.8; opacity: 0.6; marker-end: url(#ah-force); }
@@ -133,9 +135,9 @@
     svg.d .line { stroke: var(--ink-soft); stroke-width: 2.5; marker-end: url(#ah-soft); }
     svg.d .turn { fill: none; stroke: var(--accent); stroke-width: 2.5; marker-end: url(#ah-accent); }
     svg.d .turn.big { stroke-width: 4; }
-    svg.d .angle-a { fill: none; stroke: var(--app); stroke-width: 1.5; }
-    svg.d .angle-t { fill: none; stroke: var(--wind); stroke-width: 1.5; }
-    .mk-wind { fill: var(--wind); } .mk-app { fill: var(--app); } .mk-force { fill: var(--force); }
+    svg.d .angle-a { fill: none; stroke: var(--wind-app); stroke-width: 1.5; }
+    svg.d .angle-t { fill: none; stroke: var(--wind-true); stroke-width: 1.5; }
+    .mk-wind { fill: var(--wind-true); } .mk-app { fill: var(--wind-app); } .mk-force { fill: var(--force); }
     .mk-soft { fill: var(--ink-soft); } .mk-accent { fill: var(--accent); }
     figcaption { font-size: 13.5px; color: var(--ink-soft); text-align: center; margin-top: 4px; }
     /* сноска «игровая условность» */

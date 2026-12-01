@@ -309,10 +309,10 @@ const setPaused = (v, min = false) => {
   paused = v; helpMin = v && min; hud.showHelp(paused, helpMin);
   if (paused) { saveNow(); syncSaveStatus(); }
 };
-input.on('pause', () => setPaused(!paused));
+input.on('pause', () => { if (quests?.ui.briefOpen) quests.ui.closeBrief(); else setPaused(!paused); });
 input.on('help', () => (helpMin ? setPaused(true) : setPaused(!paused)));
-input.on('escape', () => { if (quests?.ui.menuOpen) quests.ui.closeMenu(); else setPaused(false); });
-input.on('righten', actions.righten);
+input.on('escape', () => { if (quests?.ui.briefOpen) quests.ui.closeBrief(); else if (quests?.ui.menuOpen) quests.ui.closeMenu(); else setPaused(false); });
+input.on('righten', () => { if (quests?.ui.briefOpen) quests.ui.closeBrief(); else actions.righten(); });
 document.getElementById('btn-righten').addEventListener('click', actions.righten);
 document.getElementById('btn-rescue').addEventListener('click', actions.rescue);
 document.getElementById('btn-pause').addEventListener('click', () => input.trigger('pause'));
@@ -361,6 +361,7 @@ const quests = optional('quests', 'обучение', () => {
   const progress = createProgress({ knownIds: QUESTS.map((q) => q.id), unlockAll: P.quests === 'all' });
   const marker = createQuestMarker(scene);
   let saved = null;      // мир до урока: ветер и ассистент
+  let introToast = null; // тост intro, отложенный до закрытия брифинга
   let menuPause = false;
   const lesson = () => runner.quest?.kind === 'lesson' && runner.state !== 'idle';
   // ассистент по маске урока: всё false — выключен
@@ -390,7 +391,7 @@ const quests = optional('quests', 'обучение', () => {
     h: {
       start: (id) => q.start(id),
       route: (id) => { q.abort(); runner.select(id); hud.toast(`Курс проложен: ${runner.quest.ru.title}`); },
-      begin: () => { runner.start(runner.quest.id, boat); progress.started(runner.quest.id); },
+      begin: () => { ui.preloadBriefs(runner.quest); runner.start(runner.quest.id, boat); progress.started(runner.quest.id); },
       abort: () => q.abort(),
       retry: () => q.retry(),
       menu: () => { q.abort(); q.openMenu(); },
@@ -399,7 +400,7 @@ const quests = optional('quests', 'обучение', () => {
   });
   const q = {
     runner, progress, ui, marker,
-    get halted() { return menuPause || ui.dialogOpen; },
+    get halted() { return menuPause || ui.dialogOpen || ui.briefOpen; },
     get lessonActive() { return lesson(); },
     start(id) {
       const quest = runner.get(id);
@@ -412,12 +413,17 @@ const quests = optional('quests', 'обучение', () => {
       Object.assign(wind, { baseSpeed: s.wind.speed, baseDirDeg: s.wind.dirDeg, gusts: !!s.wind.gusts, gustStrength: s.wind.gustStrength ?? 0.3 });
       teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1);
       applyMask(s.assist);
+      ui.preloadBriefs(quest);
       runner.start(id, boat);
       progress.started(id);
-      hud.toast(quest.ru.intro, 'info', 6000);
+      // с брифингом на старте — тост после него: под паузой он бы истёк
+      introToast = quest.dialogs?.some((d) => d.on === 'start') ? quest.ru.intro : null;
+      if (!introToast) hud.toast(quest.ru.intro, 'info', 6000);
     },
     abort() {
       ui.hideDialog();
+      ui.clearBriefs();
+      introToast = null;
       document.body.classList.remove('quest-failed');
       runner.abort();
       restore();
@@ -436,10 +442,15 @@ const quests = optional('quests', 'обучение', () => {
     update(dt) {
       for (const e of runner.update(dt, { boat, wind, mark: questMark, advice, assist: assistOn ? assist : null })) {
         const quest = runner.quest;
-        if (e.type === 'step' && quest.kind === 'lesson') {
+        if (!quest || e.quest !== quest.id) continue; // событие прерванного квеста
+        if (e.type === 'dialog') {
+          ui.showBrief(quest, e.dialog, () => {
+            if (introToast && !ui.briefOpen) { hud.toast(introToast, 'info', 6000); introToast = null; }
+          });
+        } else if (e.type === 'step' && quest.kind === 'lesson') {
           const st = quest.steps[e.step];
           if (st.assist) applyMask({ ...quest.setup.assist, ...st.assist });
-          if (e.step > 0) hud.toast('Готово! ' + st.ru.task, 'info', 3000);
+          if (e.step > 0 && !e.retry) hud.toast('Готово! ' + st.ru.task, 'info', 3000);
         } else if (e.type === 'ready') hud.toast('Вы в зоне старта — нажмите «Начать»', 'info', 3500);
         else if (e.type === 'penalty') hud.toast(`Задели знак: штраф ${10} с`, 'soft');
         else if (e.type === 'fail') { document.body.classList.add('quest-failed'); ui.showFail(quest); }

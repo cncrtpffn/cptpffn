@@ -7,7 +7,7 @@ import * as THREE from 'three';
 const R_RING = 7;
 const K = R_RING / 56;
 const HALF = 60 * K; // полуразмер плоскости картушки: viewBox розы −60…60
-const APP = 0xf09a2c;   // --app из style.css
+const APP = 0x2f7fd1;   // --wind-app из style.css: вымпельный ветер — синий
 const TARGET = 0xffc93c; // цвет маркера цели (quest-marker.js)
 // Лодка всегда поверх компаса, как поверх воды: её материалы пишут этот бит стенсила там, где лодка видна,
 // компас там не рисуется. Бит 1 — «дырка» в воде открытых лодок (waterline.js / water.js)
@@ -63,6 +63,19 @@ function drawCard() {
 
 // плоская фигура в XY (+y — куда смотрит) → на воду, +y становится −z (север при rotation.y = 0)
 const flat = (pts) => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * K, y * K)))).rotateX(-Math.PI / 2);
+// контур, раздвинутый наружу на d (ед. розы): вершины сдвигаются по биссектрисе со срезом-митрой — для обводки
+function offset(pts, d) {
+  const n = pts.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % n]; area += x1 * y2 - x2 * y1; }
+  const out = area > 0 ? 1 : -1; // против часовой — наружная нормаль справа от ребра
+  const normal = ([x1, y1], [x2, y2]) => { const l = Math.hypot(x2 - x1, y2 - y1); return [out * (y2 - y1) / l, -out * (x2 - x1) / l]; };
+  return pts.map((p, i) => {
+    const a = normal(pts[(i + n - 1) % n], p), b = normal(p, pts[(i + 1) % n]);
+    const k = d / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k];
+  });
+}
 
 export function createBoatCompass(scene) {
   const group = new THREE.Group();
@@ -78,10 +91,14 @@ export function createBoatCompass(scene) {
   });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2), mat({ map: drawCard() }));
   // стрелка ветра поперёк круга, остриём по ветру (как #rose-app: линия −52…40, наконечник до 53, на розе он внизу)
-  const wind = new THREE.Mesh(flat([[-1.6, -52], [1.6, -52], [1.6, 40], [6, 40], [0, 53], [-6, 40], [-1.6, 40]]), mat({ color: APP, opacity: 0.9 }));
+  const windPts = [[-1.6, -52], [1.6, -52], [1.6, 40], [6, 40], [0, 53], [-6, 40], [-1.6, 40]];
+  const wind = new THREE.Mesh(flat(windPts), mat({ color: APP, opacity: 0.95 }));
+  // тонкая белая обводка: синяя стрелка на синей воде без неё теряется (≈ 10 см)
+  wind.add(new THREE.Mesh(flat(offset(windPts, 0.8)), mat({ color: 0xffffff, opacity: 0.9 })));
+  wind.children[0].renderOrder = 3;
   // цель: треугольник на кольце остриём наружу (#rose-target)
   const target = new THREE.Mesh(flat([[0, 59], [-6, 46], [6, 46]]), mat({ color: TARGET, opacity: 0.95 }));
-  card.renderOrder = 2; wind.renderOrder = 3; target.renderOrder = 3;
+  card.renderOrder = 2; wind.renderOrder = 4; target.renderOrder = 4;
   group.add(card, wind, target);
   let enabled = true;
 

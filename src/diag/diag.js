@@ -58,6 +58,11 @@
       report('загрузка', `не загрузился ${what}`, { fatal: el.tagName === 'SCRIPT' && !started });
       return;
     }
+    // картинка или медиа (иллюстрация брифинга и т. п.) — только в лог, игре не мешает
+    if (el && el !== window && el.tagName && /^(IMG|VIDEO|AUDIO|SOURCE)$/.test(el.tagName)) {
+      logError('загрузка', `не загрузился ресурс ${el.currentSrc || el.src || '(без адреса)'}`);
+      return;
+    }
     if (handled.has(e.error)) return; // уже показано через diag.fail (critical в features.js)
     const where = e.filename ? ` (${e.filename}:${e.lineno}:${e.colno})` : '';
     report(started ? 'ошибка' : 'запуск', e.error ?? `${e.message}${where}`, { fatal: !started });

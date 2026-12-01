@@ -5,6 +5,7 @@
 // assist — маска ассистента (src/physics/assist.js): true — канал ведёт ассистент, false — игрок.
 // Ветер уроков с востока (90°): акватория вытянута по x, лавировка идёт вдоль неё.
 // bot — подсказки боту прогона (src/debug/run-quests.mjs), игре не нужны.
+// dialogs — окна-брифинги на паузе: { on: 'start' | { step: N }, file } — вёрстка в src/tutorial/dialogs/<file>.
 import * as C from './conditions.js';
 
 const ALL_AUTO = { sheet: true, board: true, crew: true, reef: true };
@@ -17,6 +18,7 @@ export const LESSONS = [
       intro: 'Парусами займётся авто-матрос, вам — только руль. Ведите лодку к жёлтым знакам: стрелка на компасе показывает, куда.',
     },
     setup: { x: 150, z: -20, hdg: 180, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    dialogs: [{ on: 'start', file: 'helm-start.html' }],
     steps: [
       { ru: { task: 'Дойдите до южного знака', say: 'Руль ←/→ (на таче — слайдер внизу). Лодка поворачивает не сразу — подруливайте заранее.' },
         manual: '#boat', highlight: 'rudder', check: () => C.reach('sk-s', 10) },
@@ -36,7 +38,7 @@ export const LESSONS = [
     steps: [
       { ru: { task: 'Идите галфвиндом 10 секунд', say: 'Галфвинд — ветер точно в борт. Название курса и угол видны внизу панели.' },
         manual: '#courses', bot: { twa: 90 }, check: () => C.hold(C.pointOfSailIs('beam'), 10) },
-      { ru: { task: 'Приведитесь в бейдевинд на 10 секунд', say: 'Поверните нос ближе к ветру (к синей стрелке). Острее 45° парус заполощет — это левентик.' },
+      { ru: { task: 'Приведитесь в бейдевинд на 10 секунд', say: 'Поверните нос ближе к ветру (к оранжевой стрелке). Острее 45° парус заполощет — это левентик.' },
         manual: '#upwind', bot: { twa: 52 }, check: () => C.hold(C.pointOfSailIs('beat'), 10) },
       { ru: { task: 'Уваливайтесь в бакштаг на 10 секунд', say: 'Отверните нос от ветра: ветер дует сзади-сбоку, это самый быстрый курс.' },
         manual: '#courses', bot: { twa: -130 }, check: () => C.hold(C.pointOfSailIs('broad'), 10) },

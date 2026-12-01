@@ -7,6 +7,9 @@
   --accent: #e9553b;
   --true: #2f7fd1;
   --app: #f09a2c;
+  /* цвета ветра на розах и в показаниях: истинный — оранжево-жёлтый, вымпельный — синий */
+  --wind-true: var(--app);
+  --wind-app: var(--true);
   --ok: #3bb273;
   --warn: #e9553b;
   --bar: #e6dcc8;
@@ -47,8 +50,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3ec; col
 .rose-num { font-size: 6px; font-weight: 700; fill: #9a8f7c; text-anchor: middle; }
 .lubber { fill: var(--ink); }
 .rose-boat { fill: rgba(255,255,255,0.85); stroke: var(--ink); stroke-width: 1.2; }
-.arrow-true line { stroke: var(--true); stroke-width: 1.4; } .arrow-true path { fill: var(--true); }
-.arrow-app line { stroke: var(--app); stroke-width: 3.2; } .arrow-app path { fill: var(--app); }
+.arrow-true line { stroke: var(--wind-true); stroke-width: 1.4; } .arrow-true path { fill: var(--wind-true); }
+.arrow-app line { stroke: var(--wind-app); stroke-width: 3.2; } .arrow-app path { fill: var(--wind-app); }
 .arrow-true, .arrow-app { opacity: 0.9; }
 .rose-boom { stroke: #6b4a2b; stroke-width: 2.6; stroke-linecap: round; }
 .rose-sheet { stroke: #6b4a2b; stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.6; }
@@ -66,7 +69,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3ec; col
 .readouts .row b { margin-left: auto; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
 .readouts .muted { font-size: 12px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.true { background: var(--true); } .dot.app { background: var(--app); }
+.dot.true { background: var(--wind-true); } .dot.app { background: var(--wind-app); }
 
 #hud-controls { left: 16px; bottom: 16px; padding: 10px 14px; width: 300px; font-size: 12px; }
 .ctl { margin: 6px 0; }
@@ -502,4 +505,10 @@ body.touch #quest-card .collapse-btn { top: 6px; right: 6px; width: 24px; height
 .card .q-item button:disabled { background: #d9d0bf; cursor: default; }
 .card button.link { background: none; color: var(--true); padding: 0; font-size: 12px; text-decoration: underline; }
 .card .actions.centered { justify-content: center; flex-wrap: wrap; }
+/* брифинг квеста: свободная вёрстка из src/tutorial/dialogs/; карточка прокручивается (.card max-height) */
+.brief-card { max-width: 640px; }
+.brief-body h2 { margin: 0 44px 8px 0; }
+.brief-body p { margin: 0 0 10px; font-size: 15px; }
+.brief-body img { display: block; max-width: 100%; height: auto; margin: 10px auto; border-radius: 12px; }
+.brief-body .muted { color: var(--ink-soft); }
 body.quest-failed #capsize { display: none; }
