@@ -1,0 +1,115 @@
+# Схемы для брифингов уроков (src/tutorial/dialogs/img/*.svg) в стиле схем учебника (manual.html):
+# тот же силуэт лодки, классы и цвета светлой темы, стили внутри файла (SVG грузится через <img>).
+# Запуск из корня проекта: python3 docs/changes/tutorial-quests/svg/brief_svg.py [имя …]
+import math, sys, os
+
+OUT = 'src/tutorial/dialogs/img'
+C = dict(ink='#2c3440', soft='#5c6675', accent='#e9553b', sea='#7cc3e6', hull='#f4ead6', wood='#a8743f',
+         sailc='#fffaf0', wind='#2f7fd1', force='#e9553b', line='#2c3440', true='#e08a1e', mark='#ffc93c', border='rgba(80,60,30,0.18)')
+STYLE = f"""
+text {{ font-family: Nunito, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; font-weight: 700; fill: {C['ink']}; }}
+.soft {{ fill: {C['soft']}; font-weight: 600; font-size: 13px; }}
+.b {{ font-weight: 800; }}
+.w {{ fill: {C['true']}; font-weight: 800; }}
+.num {{ fill: {C['accent']}; font-weight: 800; }}
+.f {{ fill: {C['force']}; font-weight: 800; }}
+.sea {{ fill: {C['sea']}; opacity: 0.35; }}
+.hull {{ fill: {C['hull']}; stroke: {C['line']}; stroke-width: 1.5; }}
+.sail {{ fill: {C['sailc']}; stroke: {C['line']}; stroke-width: 1.2; }}
+.sail-top {{ fill: none; stroke: {C['line']}; stroke-width: 1.6; }}
+.sail-luff {{ fill: none; stroke: {C['line']}; stroke-width: 1.4; stroke-dasharray: 3 2; }}
+.spar {{ stroke: {C['wood']}; stroke-width: 5; stroke-linecap: round; }}
+.spar.thin {{ stroke-width: 2.2; }}
+.mast {{ fill: {C['wood']}; stroke: {C['line']}; stroke-width: 0.8; }}
+.board {{ fill: {C['wood']}; stroke: {C['line']}; stroke-width: 1.2; }}
+.crew {{ fill: {C['accent']}; }}
+.crew-line {{ stroke: {C['accent']}; stroke-width: 4; stroke-linecap: round; }}
+.rope {{ stroke: {C['soft']}; stroke-width: 1.2; fill: none; }}
+.lead {{ stroke: {C['soft']}; stroke-width: 1; }}
+.dp {{ stroke: {C['soft']}; stroke-width: 1; stroke-dasharray: 2 4; }}
+.track {{ fill: none; stroke: {C['soft']}; stroke-width: 1.5; stroke-dasharray: 6 5; }}
+.route {{ fill: none; stroke: {C['wind']}; stroke-width: 2; stroke-dasharray: 7 5; }}
+.wind {{ stroke: {C['true']}; stroke-width: 3; stroke-linecap: round; marker-end: url(#ah-wind); }}
+.force {{ stroke: {C['force']}; stroke-width: 3.5; stroke-linecap: round; marker-end: url(#ah-force); }}
+.line {{ stroke: {C['soft']}; stroke-width: 2.5; stroke-linecap: round; marker-end: url(#ah-soft); }}
+.turn {{ fill: none; stroke: {C['accent']}; stroke-width: 2.5; marker-end: url(#ah-accent); }}
+.zone-dead {{ fill: {C['force']}; opacity: 0.22; }}
+.mark {{ fill: {C['mark']}; stroke: #7a5a00; stroke-width: 1.5; }}
+.ring {{ fill: none; stroke: {C['border']}; stroke-width: 1.5; }}
+.gate {{ stroke: {C['soft']}; stroke-width: 1.5; stroke-dasharray: 4 4; }}
+.mk-wind {{ fill: {C['true']}; }} .mk-force {{ fill: {C['force']}; }} .mk-soft {{ fill: {C['soft']}; }} .mk-accent {{ fill: {C['accent']}; }}
+"""
+DEFS = ''.join(f'<marker id="ah-{k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="{s}" markerHeight="{s}" markerUnits="userSpaceOnUse" orient="auto">'
+               f'<path d="M0,0 L10,5 L0,10 z" class="mk-{k}"/></marker>' for k, s in [('wind', 12), ('force', 13), ('soft', 11), ('accent', 11)])
+HULL = 'M0,-20 C6,-17 9,-8 9,2 C9,10 8,16 7.5,20 L-7.5,20 C-8,16 -9,10 -9,2 C-9,-8 -6,-17 0,-20 Z'
+
+def f(v): return f'{v:.1f}'.rstrip('0').rstrip('.')
+
+def boat(x, y, hdg, boom=None, scale=1.4, crew=None, luff=False, reef=False):
+    """Лодка сверху, как в учебнике: hdg — курс на схеме (0 — вверх, по часовой), boom — угол гика от ДП, ° (+ — к правому борту);
+    crew — сторона экипажа (+1 правый, −1 левый борт); luff — парус полощет (гик по ДП)."""
+    s = [f'<g transform="translate({f(x)},{f(y)}) rotate({f(hdg)}) scale({scale})">', f'<path d="{HULL}" class="hull"/>']
+    if crew: s.append(f'<circle cx="{7 * crew}" cy="8" r="2.6" class="crew"/>')
+    L = 24 if reef else 30
+    if luff:
+        s.append('<path d="M0,-14 Q-4,-6.5 0,1 T0,16" class="sail-luff"/><line x1="0" y1="-14" x2="0" y2="16" class="spar thin"/>')
+    else:
+        b = math.radians(boom)
+        ex, ey = L * math.sin(b), -14 + L * math.cos(b)
+        mx, my = ex / 2, (-14 + ey) / 2
+        k = 0.17 * L * (1 if boom >= 0 else -1)  # пузо паруса — под ветер, наружу от ДП
+        nx, ny = math.cos(b), -math.sin(b)
+        s.append(f'<path d="M0,-14 Q{f(mx + nx * k)},{f(my + ny * k)} {f(ex)},{f(ey)}" class="sail-top"/>'
+                 f'<line x1="0" y1="-14" x2="{f(ex)}" y2="{f(ey)}" class="spar thin"/>')
+    s.append('<circle cx="0" cy="-14" r="2.2" class="mast"/></g>')
+    return ''.join(s)
+
+def mark(x, y, r=7): return f'<circle cx="{f(x)}" cy="{f(y)}" r="{r}" class="mark"/>'
+def text(x, y, s, anchor='start', cls='', size=None):
+    st = f' style="font-size:{size}px"' if size else ''
+    return f'<text x="{f(x)}" y="{f(y)}" text-anchor="{anchor}" class="{cls}"{st}>{s}</text>'
+def line(x1, y1, x2, y2, cls): return f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" class="{cls}"/>'
+def wind(x, y, label='ветер', length=36):
+    return line(x, y, x, y + length, 'wind') + text(x + 10, y + 16, label, cls='w')
+
+def svg(w, h, label, body):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="{label}">'
+            f'<style>{STYLE}</style><defs>{DEFS}</defs>{"".join(body)}</svg>\n')
+
+# --- урок 5: треугольник. Ветер сверху (в игре — с востока: x игры → вверх, z → вправо) ---
+def gybe_triangle():
+    W, H = 600, 400
+    def P(gx, gz): return 300 + gz * 2.9, 360 - (gx - 40) * 1.95  # знаки урока 5 → схема (поперёк ветра растянуто)
+    L, Wm, X = P(40, 30), P(190, 30), P(115, -35)
+    b = [wind(40, 12)]
+    # лавировка: зигзаг галсами ±45° к верхнему знаку, обход слева
+    zig = [(L[0], L[1] - 12), (L[0] - 46, L[1] - 58), (L[0] + 46, L[1] - 150), (L[0] - 20, L[1] - 216), (Wm[0] + 14, Wm[1] - 4)]
+    b.append('<path d="M' + ' L'.join(f'{f(x)},{f(y)}' for x, y in zig) + f' Q{f(Wm[0] + 8)},{f(Wm[1] - 22)} {f(Wm[0] - 12)},{f(Wm[1] - 8)}" class="route"/>')
+    # бакштаги: к боковому знаку и от него к нижнему
+    b.append(f'<path d="M{f(Wm[0] - 12)},{f(Wm[1] - 8)} L{f(X[0] - 2)},{f(X[1] - 14)} Q{f(X[0] - 16)},{f(X[1] + 2)} {f(X[0] + 4)},{f(X[1] + 14)} L{f(L[0] - 12)},{f(L[1] + 2)}" class="route"/>')
+    b += [mark(*L), mark(*Wm), mark(*X)]
+    b.append(text(Wm[0] + 14, Wm[1] + 5, '<tspan class="num">1</tspan> верхний знак'))
+    b.append(text(X[0] - 14, X[1] + 5, 'боковой знак <tspan class="num">2</tspan>', 'end'))
+    b.append(text(L[0] + 14, L[1] + 5, '<tspan class="num">3</tspan> нижний знак'))
+    # лодки: бейдевинд правого галса (вверх-влево), бакштаг правого галса, бакштаг левого галса
+    b.append(boat(L[0] - 23, L[1] - 35, -45, boom=-12, crew=1))
+    b.append(text(L[0] + 62, L[1] - 112, 'лавировка', 'start', 'b'))
+    b.append(text(L[0] + 62, L[1] - 96, 'бейдевинд, оверштаги', 'start', 'soft'))
+    m2 = ((Wm[0] + X[0]) / 2, (Wm[1] + X[1]) / 2 - 4)
+    b.append(boat(m2[0], m2[1], 234, boom=-55, crew=1))
+    b.append(text(m2[0] + 40, m2[1] - 36, 'бакштаг', 'start', 'b'))
+    b.append(text(m2[0] + 40, m2[1] - 20, 'правого галса', 'start', 'soft'))
+    b.append(text(X[0] - 16, X[1] - 18, 'фордевинд', 'end', 'f'))
+    m3 = ((X[0] + L[0]) / 2, (X[1] + L[1]) / 2 + 4)
+    b.append(boat(m3[0], m3[1], 126, boom=55, crew=-1))
+    b.append(text(m3[0] - 30, m3[1] + 34, 'бакштаг', 'end', 'b'))
+    b.append(text(m3[0] - 30, m3[1] + 50, 'левого галса', 'end', 'soft'))
+    b.append(text(W - 10, H - 8, 'знаки оставляем слева', 'end', 'soft'))
+    return svg(W, H, 'Треугольник: лавировка к верхнему знаку, бакштагом правого галса к боковому, фордевинд, бакштагом левого галса к нижнему', b)
+
+SCHEMES = {'gybe-triangle': gybe_triangle}
+
+if __name__ == '__main__':
+    for name in sys.argv[1:] or SCHEMES:
+        with open(os.path.join(OUT, name + '.svg'), 'w') as fh: fh.write(SCHEMES[name]())
+        print('ok', name)
