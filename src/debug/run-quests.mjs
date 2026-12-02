@@ -24,7 +24,7 @@ const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fai
 
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
-//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) }
+//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) }
 // setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs; у шага — assist, telegraph, wind;
 // variant — id режима из quest.variants (по умолчанию первый): его маска ассистента вместо setup.assist
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true, variant = null } = {}) {
@@ -75,7 +75,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
     if (step.assist) assist.setChannels(step.assist);
     // каналы игрока — по формулам советчика
     const base = { rudderAngle: bot.rudder(boat, psi) };
-    if (!assist.channels.sheet && advice) base.sheetAngle = hint.stop && target && target.dist < 30 ? boat.cfg.sheetMax : advice.sheet;
+    if (!assist.channels.sheet && advice) base.sheetAngle = hint.sheet !== undefined ? hint.sheet * DEG : hint.stop && target && target.dist < 30 ? boat.cfg.sheetMax : advice.sheet;
     if (!assist.channels.crew && advice) base.crewPos = advice.crewPos;
     if (!assist.channels.board && advice) base.board = Math.max(-1, Math.min(1, (advice.board - boat.board) / 0.05));
     if (!assist.channels.reef && advice && advice.reef !== boat.sail.reefTarget) boat.sail.setReef(advice.reef);
