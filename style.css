@@ -448,6 +448,16 @@ body.touch .lil-gui.root:not(.closed) > .title { height: 40px; padding: 0 12px; 
 
 /* --- обучающие квесты (src/ui/quest-ui.js) --- */
 #btn-quests, #btn-compass { display: flex; align-items: center; justify-content: center; }
+/* долгое нажатие на кнопку компаса — меню подсказок (src/ui/compass-menu.js); без выделения и выноски iOS */
+#btn-compass { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+#compass-menu { position: fixed; z-index: 1160; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; pointer-events: auto; }
+#compass-menu.hidden, #compass-backdrop.hidden { display: none; }
+#compass-menu .cm-title { font-size: 13px; margin-bottom: 2px; }
+#compass-menu label { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+#compass-menu input { width: 16px; height: 16px; margin: 0; accent-color: var(--true); }
+body.touch #compass-menu { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 18px; gap: 10px; font-size: 15px; }
+body.touch #compass-menu input { width: 20px; height: 20px; }
+#compass-backdrop { position: fixed; inset: 0; background: rgba(30, 40, 60, 0.35); z-index: 1150; }
 .dot.target { background: #e0a400; }
 #hud-target-row.hidden { display: none; }
 #hud-main.collapsed .readouts #hud-target-row:not(.hidden) { display: flex; }

@@ -22,6 +22,8 @@ export const GAME_PARAMS = [
     desc: 'ассистент («авто-матрос»): ведёт всё, кроме руля; без параметра — как выбрал игрок (по умолчанию выкл.)' },
   { name: 'compass', kind: 'num', group: 'Ветер и лодка', values: '0 | 1', example: '0',
     desc: 'компас вокруг лодки (ветер, в задании — цель); без параметра — как выбрал игрок (по умолчанию вкл.)' },
+  { name: 'compassLayers', kind: 'str', group: 'Ветер и лодка', values: 'sharp,points,tack,turn,name | all', example: 'sharp,tack',
+    desc: 'подсказки компаса у лодки: острота, курсы, галс, привестись/увалиться, название курса; не сохраняется' },
   { name: 'quest', kind: 'str', group: 'Карта и старт', values: 'id урока или миссии', example: 'helm',
     desc: 'сразу начать урок (перенос к его старту) или проложить курс к миссии; id — src/tutorial/quests.js' },
   { name: 'quests', kind: 'str', group: 'Карта и старт', values: 'all', example: 'all',

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DEG } from '../config.js';
+import { POINTS, pointOfSail } from '../physics/trim.js';
 
 // Компас на воде вокруг лодки — мировой двойник развёрнутой розы приборов (#rose): картушка с рисками через 10°,
 // буквами и цифрами (север — на −z, в мире не крутится), стрелка вымпельного ветра (куда дует) и жёлтая стрелка на цель.
@@ -26,8 +28,9 @@ export function markBoatStencil(group) {
 }
 
 // картушка как roseTicks() в src/ui/hud.js: риски через 10°, буквы на 90°, цифры через 30° (в десятках градусов);
-// рисуется один раз, верх холста — север. Линии светлые — на воде, а не на белой подложке панели
-function drawCard() {
+// рисуется один раз, верх холста — север. Линии светлые — на воде, а не на белой подложке панели.
+// numbers = false — без цифр курса (под секторами остроты и курсов), буквы сторон света остаются
+function drawCard(numbers = true) {
   const S = 1024, c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
@@ -53,7 +56,7 @@ function drawCard() {
     if (a % 90 === 0) {
       const l = 'NESW'[a / 90];
       text(a, 39, l, '800 9px Nunito, system-ui, sans-serif', l === 'N' ? '#6fb0ff' : l === 'S' ? '#ff7a5c' : '#fffaf0', 1.6);
-    } else text(a, 42, String(a / 10), '700 6px Nunito, system-ui, sans-serif', 'rgba(255,250,240,0.9)', 1.2);
+    } else if (numbers) text(a, 42, String(a / 10), '700 6px Nunito, system-ui, sans-serif', 'rgba(255,250,240,0.9)', 1.2);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -77,6 +80,126 @@ function offset(pts, d) {
   });
 }
 
+// --- слои-подсказки для уроков: включаются по отдельности (меню по долгому нажатию на кнопку компаса) ---
+export const COMPASS_LAYERS = {
+  sharp: 'Острота курса',
+  points: 'Курсы к ветру',
+  tack: 'Галс (борт к ветру)',
+  turn: 'Привестись / увалиться',
+  name: 'Название курса',
+};
+const FONT = 'Nunito, system-ui, sans-serif';
+const INK = 'rgba(255,250,240,0.95)', OUTLINE = 'rgba(44,52,64,0.6)';
+const SHARP_COLORS = { dead: 'rgba(233,85,59,0.5)', close: 'rgba(59,178,115,0.4)', free: 'rgba(150,110,220,0.4)' };
+// по курсам: мёртвый, бейдевинд, галфвинд, бакштаг, фордевинд (границы — POINTS)
+const POINT_COLORS = ['rgba(233,85,59,0.5)', 'rgba(59,178,115,0.42)', 'rgba(255,201,60,0.42)', 'rgba(150,110,220,0.42)', 'rgba(70,120,220,0.45)'];
+const POINT_LABELS = ['', 'бейдевинд', 'галфвинд', 'бакштаг', 'фордевинд'];
+const STARBOARD = 'rgba(59,178,115,0.75)', PORT = 'rgba(233,85,59,0.75)'; // как ходовые огни: правый зелёный, левый красный
+const R_IN = 24, R_OUT = 56; // полоса секторов: от лодки до внешнего края картушки, ед. розы (риски поверх)
+
+// плоскость на воде с холстом: прямоугольник x0…x1, y0…y1 в ед. розы (+y — куда смотрит слой); px — пикселей на единицу.
+// draw(g) рисует в ед. розы, как drawCard: «вверх» слоя — −y холста, углы — по часовой от верха
+function canvasPlane(x0, x1, y0, y1, px, draw) {
+  const c = document.createElement('canvas');
+  c.width = Math.round((x1 - x0) * px); c.height = Math.round((y1 - y0) * px);
+  const g = c.getContext('2d');
+  g.scale(px, px); g.translate(-x0, y1);
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  draw(g);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const geo = new THREE.PlaneGeometry((x1 - x0) * K, (y1 - y0) * K).translate((x0 + x1) / 2 * K, (y0 + y1) / 2 * K, 0).rotateX(-Math.PI / 2);
+  return { geo, tex, canvas: c, g };
+}
+const rad = (a) => (a - 90) * Math.PI / 180; // угол по часовой от верха → угол холста
+function sector(g, r0, r1, a0, a1, fill) {
+  g.beginPath(); g.arc(0, 0, r1, rad(a0), rad(a1)); g.arc(0, 0, r0, rad(a1), rad(a0), true); g.closePath();
+  g.fillStyle = fill; g.fill();
+}
+function label(g, str, size) {
+  g.font = `800 ${size}px ${FONT}`; g.lineWidth = size * 0.28; g.strokeStyle = OUTLINE; g.strokeText(str, 0, 0);
+  g.fillStyle = INK; g.fillText(str, 0, 0);
+}
+// текст по дуге радиуса r с центром на угле a; на нижней половине — перевёрнут, чтобы читался снаружи-сверху
+function arcText(g, str, r, a, size) {
+  g.font = `800 ${size}px ${FONT}`;
+  const ws = [...str].map((ch) => g.measureText(ch).width), span = ws.reduce((s, w) => s + w, 0) / r;
+  const flip = Math.cos(a * Math.PI / 180) < -0.01;
+  let t = a * Math.PI / 180 + (flip ? span / 2 : -span / 2);
+  [...str].forEach((ch, i) => {
+    const d = ws[i] / r / 2;
+    t += flip ? -d : d;
+    g.save(); g.rotate(t); g.translate(0, -r); if (flip) g.rotate(Math.PI);
+    label(g, ch, size);
+    g.restore();
+    t += flip ? -d : d;
+  });
+}
+// текст вдоль радиуса, читается от центра наружу
+function radialText(g, str, r, a, size) {
+  g.save(); g.rotate(a * Math.PI / 180); g.translate(0, -r);
+  g.rotate(Math.cos(a * Math.PI / 180) < -0.01 ? Math.PI / 2 : -Math.PI / 2);
+  label(g, str, size);
+  g.restore();
+}
+// изогнутая стрелка по дуге r от a0 к a1 (наконечник у a1)
+function arcArrow(g, r, a0, a1, color, w) {
+  const dir = Math.sign(a1 - a0), back = a1 - dir * 7;
+  g.beginPath(); g.arc(0, 0, r, rad(a0), rad(back), dir < 0);
+  g.lineWidth = w + 1.4; g.strokeStyle = OUTLINE; g.stroke();
+  g.lineWidth = w; g.strokeStyle = color; g.stroke();
+  const p = (a, rr) => [Math.sin(a * Math.PI / 180) * rr, -Math.cos(a * Math.PI / 180) * rr];
+  g.beginPath(); g.moveTo(...p(a1, r)); g.lineTo(...p(back, r + w * 1.6)); g.lineTo(...p(back, r - w * 1.6)); g.closePath();
+  g.lineWidth = 1.2; g.strokeStyle = OUTLINE; g.stroke(); g.fillStyle = color; g.fill();
+}
+
+// острота: мёртвый угол ±22°, острые до 90°, полные дальше; верх — откуда дует истинный ветер
+const drawSharp = (g) => {
+  const dead = POINTS[0][0];
+  sector(g, R_IN, R_OUT, -dead, dead, SHARP_COLORS.dead);
+  for (const s of [1, -1]) {
+    sector(g, R_IN, R_OUT, Math.min(s * dead, s * 90), Math.max(s * dead, s * 90), SHARP_COLORS.close);
+    sector(g, R_IN, R_OUT, Math.min(s * 90, s * 180), Math.max(s * 90, s * 180), SHARP_COLORS.free);
+    arcText(g, 'острые', 35, s * 56, 5);
+    arcText(g, 'полные', 35, s * 135, 5);
+  }
+  arcText(g, 'мёртвый угол', 35, 0, 3.6);
+};
+// курсы по POINTS; фордевинд — общий сектор через корму
+const drawPoints = (g) => {
+  const rm = (R_IN + R_OUT) / 2; // подписи — по середине полосы
+  let a0 = 0;
+  POINTS.forEach(([max], i) => {
+    const a1 = Math.min(max, 180);
+    for (const s of [1, -1]) {
+      sector(g, R_IN, R_OUT, Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), POINT_COLORS[i]);
+      if (i > 0 && i < 4) radialText(g, POINT_LABELS[i], rm, s * (a0 + a1) / 2, 4.2);
+    }
+    a0 = max;
+  });
+  arcText(g, 'мёртвый угол', rm, 0, 3.6);
+  arcText(g, 'фордевинд', rm, 180, 4.2);
+};
+// галс: половина круга, где нос лодки при ветре справа (twa > 0) — правый галс. Нос с курсом h, ветер с windFrom = h + twa,
+// значит при twa > 0 нос левее линии ветра (−x на слое, верх которого — ветер)
+const TACK_R0 = 57.5, TACK_R1 = 63;
+const drawTack = (g) => {
+  sector(g, TACK_R0, TACK_R1, -180, 0, STARBOARD);
+  sector(g, TACK_R0, TACK_R1, 0, 180, PORT);
+  const rm = (TACK_R0 + TACK_R1) / 2;
+  for (const a of [-55, -125]) arcText(g, 'правый галс', rm, a, 4.2);
+  for (const a of [55, 125]) arcText(g, 'левый галс', rm, a, 4.2);
+};
+// привестись / увалиться у носа; верх — нос, side = +1: ветер справа (twa > 0) — приводиться по часовой
+const TURN_R = 68;
+const drawTurn = (side) => (g) => {
+  arcArrow(g, TURN_R, side * 4, side * 40, '#ffb347', 2.2);
+  arcArrow(g, TURN_R, -side * 4, -side * 40, '#ffffff', 2.2);
+  arcText(g, 'привестись', TURN_R + 6, side * 22, 4.6);
+  arcText(g, 'увалиться', TURN_R + 6, -side * 22, 4.6);
+};
+
 export function createBoatCompass(scene) {
   const group = new THREE.Group();
   group.name = 'boat-compass';
@@ -89,7 +212,9 @@ export function createBoatCompass(scene) {
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
     ...opts,
   });
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2), mat({ map: drawCard() }));
+  const cardTex = drawCard();
+  let cardTexPlain = null; // без цифр — при первом включении секторов
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2).rotateX(-Math.PI / 2), mat({ map: cardTex }));
   // стрелка ветра поперёк круга, остриём по ветру (как #rose-app: линия −52…40, наконечник до 53, на розе он внизу)
   const windPts = [[-1.6, -52], [1.6, -52], [1.6, 40], [6, 40], [0, 53], [-6, 40], [-1.6, 40]];
   const wind = new THREE.Mesh(flat(windPts), mat({ color: APP, opacity: 0.95 }));
@@ -102,7 +227,46 @@ export function createBoatCompass(scene) {
   group.add(card, wind, target);
   let enabled = true;
 
-  const update = (boat, tgt, waves) => {
+  // слои создаются при первом включении (холсты и шрифт — только когда нужны)
+  const on = Object.fromEntries(Object.keys(COMPASS_LAYERS).map((k) => [k, false]));
+  const meshes = {};
+  const plane = (p, order) => {
+    const m = new THREE.Mesh(p.geo, mat({ map: p.tex }));
+    m.renderOrder = order;
+    group.add(m);
+    return m;
+  };
+  let nameText = '', namePlane = null, pos = -1;
+  const NAME_W = 130, NAME_H = 14, NAME_R = 82; // ед. розы: подпись за кольцом со стороны камеры
+  const build = {
+    // сектора — под картушкой (риски и цифры поверх)
+    sharp: () => plane(canvasPlane(-R_OUT, R_OUT, -R_OUT, R_OUT, 10, drawSharp), 1),
+    points: () => plane(canvasPlane(-R_OUT, R_OUT, -R_OUT, R_OUT, 10, drawPoints), 1),
+    tack: () => plane(canvasPlane(-TACK_R1, TACK_R1, -TACK_R1, TACK_R1, 8, drawTack), 3),
+    turn: () => {
+      // только полоса у носа; две текстуры — по борту, откуда ветер (текст не зеркалим)
+      const box = [-60, 60, 30, TURN_R + 11];
+      const [a, b] = [1, -1].map((s) => canvasPlane(...box, 8, drawTurn(s)));
+      const m = plane(a, 3);
+      m.userData.tex = { 1: a.tex, [-1]: b.tex };
+      return m;
+    },
+    name: () => {
+      namePlane = canvasPlane(-NAME_W / 2, NAME_W / 2, -NAME_H / 2, NAME_H / 2, 12, () => {});
+      return plane(namePlane, 3);
+    },
+  };
+  const drawName = (str) => {
+    const { canvas: c, g } = namePlane;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.restore();
+    // длинные названия («Фордевинд правого галса») ужимаем, чтобы влезали в плоскость
+    g.font = `800 6.5px ${FONT}`;
+    label(g, str, Math.min(6.5, 6.5 * (NAME_W - 6) / g.measureText(str).width));
+    namePlane.tex.needsUpdate = true;
+  };
+  const up = new THREE.Vector3();
+
+  const update = (boat, tgt, waves, camera) => {
     group.visible = enabled;
     if (!enabled) return;
     // вода непрозрачная и пишет глубину: гребни выше картушки её режут — поднимаем на высоту волны
@@ -111,10 +275,40 @@ export function createBoatCompass(scene) {
     wind.rotation.y = -(boat.psi + boat.aw.awa + Math.PI);
     target.visible = !!tgt;
     if (tgt) target.rotation.y = -tgt.bearing;
+
+    // слои: от истинного ветра (откуда дует: psi + twa), как курс к ветру в HUD
+    const twa = boat.aw.twa, windFrom = boat.psi + twa, side = twa >= 0 ? 1 : -1;
+    const want = { ...on, sharp: on.sharp && !on.points }; // курсы подробнее остроты — вместе не рисуем
+    for (const k in want) {
+      if (want[k] && !meshes[k]) meshes[k] = build[k]();
+      if (meshes[k]) meshes[k].visible = want[k];
+    }
+    const plain = want.sharp || want.points; // цифры курса под секторами мешают — прячем
+    if (plain && !cardTexPlain) cardTexPlain = drawCard(false);
+    card.material.map = plain ? cardTexPlain : cardTex;
+    if (want.sharp) meshes.sharp.rotation.y = -windFrom;
+    if (want.points) meshes.points.rotation.y = -windFrom;
+    if (want.tack) meshes.tack.rotation.y = -windFrom;
+    if (want.turn) {
+      meshes.turn.rotation.y = -boat.psi;
+      meshes.turn.material.map = meshes.turn.userData.tex[side];
+    }
+    if (want.name) {
+      pos = pointOfSail(Math.abs(twa) / DEG, pos);
+      const str = POINTS[pos][1] + (pos ? (side > 0 ? ' правого галса' : ' левого галса') : '');
+      if (str !== nameText) drawName(nameText = str);
+      // верх подписи — верх экрана, спроецированный на воду: читается с любой камеры, включая «сверху»
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      const b = Math.atan2(up.x, -up.z);
+      meshes.name.rotation.y = -b;
+      meshes.name.position.set(-Math.sin(b) * NAME_R * K, 0, Math.cos(b) * NAME_R * K);
+    }
   };
   return {
     group, update,
     get enabled() { return enabled; },
     set enabled(v) { enabled = !!v; if (!enabled) group.visible = false; },
+    get layers() { return { ...on }; },
+    setLayer(k, v) { if (k in on) on[k] = !!v; },
   };
 }
