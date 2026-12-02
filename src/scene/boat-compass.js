@@ -11,6 +11,7 @@ const K = R_RING / 56;
 const HALF = 60 * K; // полуразмер плоскости картушки: viewBox розы −60…60
 const APP = 0x2f7fd1;   // --wind-app из style.css: вымпельный ветер — синий
 const TARGET = 0xffc93c; // цвет маркера цели (quest-marker.js)
+const DRIFT = 0xfff2c4;  // стрелка сноса: светлая, чтобы не путать с ветром (синий) и целью (жёлтый)
 // Лодка всегда поверх компаса, как поверх воды: её материалы пишут этот бит стенсила там, где лодка видна,
 // компас там не рисуется. Бит 1 — «дырка» в воде открытых лодок (waterline.js / water.js)
 const BOAT_BIT = 2;
@@ -87,6 +88,7 @@ export const COMPASS_LAYERS = {
   tack: 'Галс (борт к ветру)',
   turn: 'Привестись / увалиться',
   name: 'Название курса',
+  drift: 'Снос (куда идёт лодка)',
 };
 const FONT = 'Nunito, system-ui, sans-serif';
 const INK = 'rgba(255,250,240,0.95)', OUTLINE = 'rgba(44,52,64,0.6)';
@@ -251,6 +253,21 @@ export function createBoatCompass(scene) {
       m.userData.tex = { 1: a.tex, [-1]: b.tex };
       return m;
     },
+    // снос: стрелка, куда лодка движется на самом деле, и тонкая риска носа для сравнения (за кольцом, по носу)
+    drift: () => {
+      const g = new THREE.Group();
+      const arrow = [[-1.4, 60], [1.4, 60], [1.4, 80], [5, 80], [0, 91], [-5, 80], [-1.4, 80]];
+      const m = new THREE.Mesh(flat(arrow), mat({ color: DRIFT, opacity: 0.95 }));
+      const edge = new THREE.Mesh(flat(offset(arrow, 0.8)), mat({ color: 0x2c3440, opacity: 0.6 }));
+      const bow = new THREE.Mesh(flat([[-0.7, 60], [0.7, 60], [0.7, 88], [-0.7, 88]]), mat({ color: 0xffffff, opacity: 0.7 }));
+      edge.renderOrder = 3; m.renderOrder = 4; bow.renderOrder = 3;
+      const track = new THREE.Group();
+      track.add(edge, m);
+      g.add(bow, track);
+      g.userData = { bow, track };
+      group.add(g);
+      return g;
+    },
     name: () => {
       namePlane = canvasPlane(-NAME_W / 2, NAME_W / 2, -NAME_H / 2, NAME_H / 2, 12, () => {});
       return plane(namePlane, 3);
@@ -292,6 +309,12 @@ export function createBoatCompass(scene) {
     if (want.turn) {
       meshes.turn.rotation.y = -boat.psi;
       meshes.turn.material.map = meshes.turn.userData.tex[side];
+    }
+    if (want.drift) {
+      // угол сноса удвоен: 3–8° у настоящей лодки на глаз почти не видны
+      const { bow, track } = meshes.drift.userData;
+      bow.rotation.y = track.rotation.y = -boat.psi;
+      if (boat.speed > 0.3) track.rotation.y = -(boat.psi + 2 * boat.leeway);
     }
     if (want.name) {
       pos = pointOfSail(Math.abs(twa) / DEG, pos);

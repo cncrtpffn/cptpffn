@@ -1,8 +1,11 @@
 // Ход обучающего квеста: шаги, условия, время, штрафы. Без three и DOM: тестируется в jsc.
 // Квест (src/tutorial/quests.js): { id, kind: 'lesson'|'mission', ru: { title, intro }, setup?, zone?, steps, dialogs? }.
 // Квест: ru.outro — итог урока («Теперь вы умеете…») в карточке результата.
-// Шаг: { ru: { task, say, sayTouch? }, manual?, highlight?, assist?, telegraph?, compass?, stuck?, check: условие, penalty?: условие }.
+// Шаг: { ru: { task, say, sayTouch? }, manual?, highlight?, assist?, telegraph?, compass?, wind?, stuck?, check: условие, penalty?: условие }.
 // sayTouch — подсказка для тача вместо say; telegraph / compass — ход и слои компаса шага (как в setup, применяет main.js);
+// wind — смена ветра на шаге: { speed?, gusts?, gustStrength?, ramp — за сколько секунд } (Wind.setTarget, применяет main.js).
+// Квест: variants — режимы на выбор в брифинге: [{ id, ru: { label }, assist }], первый — по умолчанию;
+// время пишется в прогресс как '<id>:<вариант>' (src/tutorial/progress.js).
 // stuck: { after: с, ru: { say } } — шаг не выполнен за after секунд: один раз событие { type: 'stuck' }.
 // check и penalty — данные ({ reach: ['sk-s', 10] }, docs/quest-conditions.md): на каждом старте шага
 // условия заново собирает build() из src/tutorial/conditions.js.
@@ -69,6 +72,7 @@ export function createQuestRunner(quests) {
     const st = quest.steps[i].stuck;
     if (st && !stuck && stepTime >= st.after) { stuck = true; emit('stuck'); }
     last = cond.update(dt, ctx);
+    if (last.target?.countdown > 0) time = 0; // старт по отсчёту (startGate): время гонки — от сигнала
     if (last.done) {
       if (++i < quest.steps.length) beginStep(b);
       else {

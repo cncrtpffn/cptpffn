@@ -25,14 +25,19 @@ const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fai
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
 //   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) }
-// setup квеста: assist, telegraph { start, min, max }, speed (м/с); у шага — assist, telegraph
-function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true } = {}) {
+// setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs; у шага — assist, telegraph, wind;
+// variant — id режима из quest.variants (по умолчанию первый): его маска ассистента вместо setup.assist
+function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true, variant = null } = {}) {
   const wind = new Wind({ speed: w.speed, dirDeg: w.dirDeg ?? 0, gusts: !!w.gusts, gustStrength: w.gustStrength ?? 0.3, shiftDeg: w.shiftDeg ?? (w.gusts ? 12 : 0) });
   const waves = new Waves(); waves.configure(0, 0, w.speed);
   const boat = new Boat(); boat.reset(start.x, start.z, (start.hdg ?? 0) * DEG);
   boat.u = quest.setup?.speed ?? 0;
+  if (quest.setup?.board !== undefined) boat.board = quest.setup.board;
+  if (quest.setup?.reefs) boat.sail.setReef(quest.setup.reefs);
+  const v = quest.variants ? quest.variants.find((x) => x.id === variant) ?? quest.variants[0] : null;
+  const mask = v ? v.assist : quest.setup?.assist;
   const assist = createAssist();
-  assist.setChannels(quest.setup?.assist ?? assistMask ?? {});
+  assist.setChannels((mask === false ? {} : mask) ?? assistMask ?? {});
   const tele = (tg = {}) => { if (tg.start !== undefined) assist.telegraph = tg.start; assist.setRange(tg.min ?? 0, tg.max ?? 2); };
   tele(quest.setup?.telegraph);
   const advisor = createTrimAdvisor();
@@ -57,7 +62,11 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
       bot.force(tackSide * (hint.zigzag ?? 45) * DEG);
     } else if (hint.twa !== undefined) bot.force(hint.twa * DEG);
     else bot.force(null);
-    if (runner.stepIndex !== stepNo) { stepNo = runner.stepIndex; if (step.telegraph) tele(step.telegraph); }
+    if (runner.stepIndex !== stepNo) {
+      stepNo = runner.stepIndex;
+      if (step.telegraph) tele(step.telegraph);
+      if (step.wind) wind.setTarget(step.wind, step.wind.ramp ?? 0);
+    }
     let psi = bot.heading(boat, wind, target);
     if (hint.irons) psi = wind.dir;
     view = hint.look && target ? { x: boat.x, z: boat.z, yaw: target.bearing } : null;
@@ -147,6 +156,51 @@ out('\n=== Нос, камера, угол к ветру, задний ход ===
   check(C.astern(0.2).update(dt, fake(0, -0.5)).done && !C.astern(0.2).update(dt, fake(0, 0.5)).done, 'astern: −0.5 м/с — задний ход, +0.5 — нет');
   check(C.pointOfSailIs('irons').update(dt, fake(5)).done, "pointOfSailIs('irons'): 5° к ветру");
   check(C.reach('e', 12).update(dt, ctx()).target.r === 12, 'reach отдаёт радиус в target (кольцо зоны)');
+}
+
+out('\n=== Парус, снос, смена ветра ===');
+{
+  const fake = (extra) => ({ boat: { sail: { status: 'ok' }, speed: 2, leeway: 0, ...extra }, wind: null, mark: () => null, advice: null, assist: null });
+  check(C.sailIs('luff').update(dt, fake({ sail: { status: 'luff' } })).done && !C.sailIs('luff').update(dt, fake({})).done, "sailIs('luff')");
+  check(C.leewayAbove(8).update(dt, fake({ leeway: -10 * DEG })).done && !C.leewayAbove(8).update(dt, fake({ leeway: 5 * DEG })).done
+    && C.leewayBelow(4).update(dt, fake({ leeway: 2 * DEG })).done && !C.leewayBelow(4).update(dt, fake({ leeway: 2 * DEG, speed: 0.1 })).done,
+  'leewayAbove / leewayBelow по модулю, на месте не считается');
+  const w = new Wind({ speed: 6, dirDeg: 0, gusts: false, gustStrength: 0, shiftDeg: 0 });
+  w.setTarget({ speed: 10 }, 10);
+  for (let i = 0; i < 500; i++) w.update(0.01);
+  const mid = w.baseSpeed;
+  for (let i = 0; i < 600; i++) w.update(0.01);
+  check(Math.abs(mid - 8) < 0.05 && w.baseSpeed === 10 && !w.ramp, `setTarget: 6 → 10 м/с за 10 с (на 5 с — ${mid.toFixed(2)}, в конце — ${w.baseSpeed})`);
+  w.setTarget({ speed: 7, gusts: true }, 0);
+  check(w.baseSpeed === 7 && w.gusts, 'setTarget без ramp — сразу');
+}
+
+out('\n=== Старт по отсчёту (startGate) ===');
+{
+  // ворота G1 (230, −12) — G2 (230, 12), идём на восток; лодку ставим руками
+  const b = { x: 220, z: 0 };
+  const ctx = { boat: b, mark: (id) => MARKS[id] };
+  const run = (c, path) => { let r; for (const [x, secs] of path) { b.x = x; for (let t = 0; t < secs; t += 0.1) r = c.update(0.1, ctx); } return r; };
+  let c = C.startGate('G1', 'G2', 10);
+  let r = run(c, [[220, 3]]);
+  check(!r.done && Math.abs(r.target.countdown - 7) < 0.15 && !r.target.early, `отсчёт идёт: ${r.target.countdown.toFixed(1)} с`);
+  r = run(c, [[240, 1]]);
+  check(!r.done && r.target.early, 'пересекли до сигнала — фальстарт');
+  r = run(c, [[240, 8]]);
+  check(!r.done && r.target.countdown === 0 && r.target.early, 'после сигнала за линией — всё ещё фальстарт');
+  r = run(c, [[220, 1], [240, 0.2]]);
+  check(r.done, 'вернулись за линию и пересекли снова — старт засчитан');
+  c = C.startGate('G1', 'G2', 10);
+  r = run(c, [[220, 10.1], [240, 0.2]]);
+  check(r.done, 'пересекли после сигнала — сразу старт');
+  // время гонки — от сигнала
+  const Q = { id: 'cd', kind: 'lesson', ru: { title: 'Отсчёт' }, steps: [{ ru: { task: 'Старт' }, check: { startGate: ['G1', 'G2', 10] } }] };
+  const rr = createQuestRunner([Q]), bb = new Boat();
+  bb.reset(220, 0, 90 * DEG);
+  const cx = { boat: bb, wind: null, mark: (id) => MARKS[id], advice: null, assist: null };
+  rr.start('cd', bb);
+  for (let i = 0; i < 120; i++) rr.update(0.1, cx);
+  check(Math.abs(rr.time - 2) < 0.15, `время гонки считается от сигнала: ${rr.time.toFixed(1)} с через 12 с после старта урока`);
 }
 
 out('\n=== Пределы телеграфа ===');

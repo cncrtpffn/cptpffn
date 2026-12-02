@@ -19,10 +19,25 @@ export class Wind {
     this.dir = p.dirDeg * DEG;
     this.gustFactor = 0;
     this._v = { x: 0, z: 0 };
+    this.ramp = null; // плавная смена базовой скорости: { from, to, t, secs }
+  }
+
+  // сменить ветер на ходу (шаг урока): скорость — плавно за secs секунд (0 — сразу), порывы — сразу
+  setTarget({ speed, gusts, gustStrength } = {}, secs = 0) {
+    if (gusts !== undefined) this.gusts = gusts;
+    if (gustStrength !== undefined) this.gustStrength = gustStrength;
+    if (speed === undefined) return;
+    if (secs > 0) this.ramp = { from: this.baseSpeed, to: speed, t: 0, secs };
+    else { this.baseSpeed = speed; this.ramp = null; }
   }
 
   update(dt) {
     this.time += dt;
+    if (this.ramp) {
+      const r = this.ramp, k = Math.min(1, (r.t += dt) / r.secs);
+      this.baseSpeed = r.from + (r.to - r.from) * k;
+      if (k >= 1) this.ramp = null;
+    }
     const t = this.time;
     let g = 0, s = 0;
     if (this.gusts) {

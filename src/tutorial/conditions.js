@@ -62,6 +62,30 @@ export function gate(a, b) {
   return latch(fn);
 }
 
+// старт по отсчёту: ворота a→b (как gate) засчитываются, если пересечены после secs секунд от начала шага.
+// Пересечение раньше — фальстарт: нужно вернуться за линию (пересечь её обратно) и стартовать снова.
+// target: countdown — секунд до сигнала (0 — старт дан), early — фальстарт, ждём возврата
+export function startGate(a, b, secs = 10) {
+  let prev = null, t = 0, early = false;
+  const fn = (dt, ctx) => {
+    t += dt;
+    const A = ctx.mark(a), B = ctx.mark(b), p = ctx.boat;
+    const ex = B.x - A.x, ez = B.z - A.z, L2 = ex * ex + ez * ez;
+    const cross = ex * (p.z - A.z) - ez * (p.x - A.x);
+    const s = ((p.x - A.x) * ex + (p.z - A.z) * ez) / L2, inside = s > -0.05 && s < 1.05;
+    const fwd = prev !== null && prev > 0 && cross <= 0 && inside, back = prev !== null && prev <= 0 && cross > 0;
+    prev = cross;
+    const countdown = Math.max(0, secs - t);
+    let done = false;
+    if (fwd) { if (countdown > 0) early = true; else if (!early) done = true; }
+    // вернулся за линию (в том числе обходом знака) — фальстарт снят
+    if (early && (back || (cross > 0 && !inside))) early = false;
+    return res(done, 0, { marks: [a, b], x: (A.x + B.x) / 2, z: (A.z + B.z) / 2, gate: [a, b], countdown, early });
+  };
+  fn.reset = () => { prev = null; t = 0; early = false; };
+  return latch(fn);
+}
+
 // обогнуть знак: side 'port' — знак слева (обход против часовой стрелки на карте), 'starboard' — справа.
 // Пока лодка ближе r, копятся угол вокруг знака (нужно deg, по умолчанию 160°) и поворот лодки в ту же
 // сторону (нужно turn, 60°): прямой проход мимо знака заметает до ~170°, но курс не меняет
@@ -139,6 +163,11 @@ export const speedBelow = (kn) => instant(({ boat }) => boat.speed * 1.944 < kn)
 export const boardBelow = (f) => instant(({ boat }) => boat.board < f);
 export const boardAbove = (f) => instant(({ boat }) => boat.board > f);
 export const telegraphIs = (t) => instant(({ assist }) => !!assist && assist.telegraph === t);
+// парус (boat.sail.status): 'luff' — полощет, 'stall' — перетянут, 'ok' — работает, 'run' — ветер сзади, 'gybe' — переброс
+export const sailIs = (status) => instant(({ boat }) => boat.sail.status === status);
+// дрейф: угол между носом и направлением движения (boat.leeway), больше / меньше deg; на месте (< 0.3 м/с) — не считается
+export const leewayAbove = (deg) => instant(({ boat }) => boat.speed > 0.3 && Math.abs(boat.leeway) > deg * DEG);
+export const leewayBelow = (deg) => instant(({ boat }) => boat.speed > 0.3 && Math.abs(boat.leeway) < deg * DEG);
 // угол к истинному ветру: больше / меньше deg (нос отошёл от ветра / упёрлись в ветер)
 export const twaAbove = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) > deg * DEG);
 export const twaBelow = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) < deg * DEG);
@@ -211,6 +240,7 @@ export function touched(id) {
 const FACTORIES = {
   reach, gate, round, pointOfSailIs, hold, tacks, gybes, reefed, stopNear, heelBelow, speedAbove, speedBelow,
   boardBelow, boardAbove, telegraphIs, trimmed, all, any, seq, touched, facing, looking, twaAbove, twaBelow, astern,
+  startGate, sailIs, leewayAbove, leewayBelow,
 };
 // какие аргументы — сами условия (собираются рекурсивно): индексы или 'all'
 const NESTED = { hold: [0], all: 'all', any: 'all', seq: 'all' };

@@ -279,7 +279,8 @@ const hud = optional('hud', 'приборы', () => new Hud(), () => ({
 register('hud', 'приборы');
 let paused = false;
 const actions = {
-  righten: () => { if (boat.capsized) boat.righten(wind.dir); },
+  // в уроке «поставить лодку» = начать урок заново (переворот срывает урок)
+  righten: () => { if (quests?.lessonActive) quests.restart(); else if (boat.capsized) boat.righten(wind.dir); },
   resetBoat: () => { placeBoat(); wake.reset(); bowWave.reset(); advisor.reset(); },
   // снять с мели (кнопка рядом с сообщением о мели): на глубину рядом, кормой к берегу;
   // шкот потравлен, у ассистента — «стоп»
@@ -416,10 +417,14 @@ let compassCtl = null; // компас у лодки для уроков: { appl
 const questView = { x: 0, z: 0, yaw: 0 }, camDir = new THREE.Vector3(); // взгляд камеры для условия looking
 const quests = optional('quests', 'обучение', () => {
   const runner = createQuestRunner(QUESTS);
-  const progress = createProgress({ knownIds: QUESTS.map((q) => q.id), unlockAll: P.quests === 'all' });
+  // у квестов с режимами (variants) время пишется ещё и под '<id>:<режим>'
+  const knownIds = QUESTS.flatMap((q) => [q.id, ...(q.variants ?? []).map((v) => `${q.id}:${v.id}`)]);
+  const progress = createProgress({ knownIds, unlockAll: P.quests === 'all' });
   const marker = createQuestMarker(scene);
   let introToast = null; // тост intro, отложенный до закрытия брифинга
   let menuPause = false;
+  let variant = null; // режим урока из quest.variants (выбирается в брифинге)
+  let countdown = 0, early = false; // старт по отсчёту (startGate): для тостов «Старт!» и «Фальстарт»
   const lesson = () => runner.quest?.kind === 'lesson' && runner.state !== 'idle';
   // ассистент по маске урока: всё false — выключен
   const applyMask = (mask) => {
@@ -454,6 +459,13 @@ const quests = optional('quests', 'обучение', () => {
       begin: () => { ui.preloadBriefs(runner.quest); runner.start(runner.quest.id, boat); progress.started(runner.quest.id); },
       abort: () => q.abort(),
       retry: () => q.retry(),
+      restart: () => q.restart(),
+      variant: (id) => {
+        const v = runner.quest?.variants?.find((x) => x.id === id);
+        if (!v) return;
+        variant = v;
+        applyMask(v.assist);
+      },
       menu: () => { if (LESSON) goBack({ menu: true }); else { q.abort(); q.openMenu(); } },
       closed: () => { menuPause = false; },
     },
@@ -472,7 +484,9 @@ const quests = optional('quests', 'обучение', () => {
       document.body.classList.remove('quest-failed');
       const s = quest.setup;
       teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1, s.speed ?? 0);
-      applyMask(s.assist);
+      variant = quest.variants?.[0] ?? null;
+      countdown = 0; early = false;
+      applyMask(variant?.assist ?? s.assist);
       applyTelegraph({ start: 2, ...s.telegraph });
       applyCompass(s.compass);
       ui.preloadBriefs(quest);
@@ -499,6 +513,8 @@ const quests = optional('quests', 'обучение', () => {
       if (cp) teleport(cp.x, cp.z, cp.psi, boat.sail.reefTarget, boat.board);
       runner.retry(boat);
     },
+    // урок заново (переворот, кнопка «Поставить лодку»): та же перезагрузка, что при входе в урок
+    restart() { if (runner.quest) goLesson(runner.quest.id); },
     openMenu() { menuPause = true; ui.openMenu(boat, questMark); },
     toggleMenu() { if (ui.menuOpen) ui.closeMenu(); else q.openMenu(); },
     // события кадра
@@ -516,6 +532,7 @@ const quests = optional('quests', 'обучение', () => {
           const st = quest.steps[e.step];
           if (st.assist) applyMask({ ...quest.setup.assist, ...st.assist });
           if (st.telegraph) applyTelegraph(st.telegraph);
+          if (st.wind) wind.setTarget(st.wind, e.retry ? 0 : st.wind.ramp ?? 0);
           applyCompass(st.compass);
           if (e.step > 0 && !e.retry) hud.toast('Готово! ' + st.ru.task, 'info', 3000);
         } else if (e.type === 'stuck') hud.toast(quest.steps[e.step].stuck.ru.say, 'info', 6000);
@@ -523,10 +540,18 @@ const quests = optional('quests', 'обучение', () => {
         else if (e.type === 'penalty') hud.toast(`Задели знак: штраф ${10} с`, 'soft');
         else if (e.type === 'fail') { document.body.classList.add('quest-failed'); ui.showFail(quest); }
         else if (e.type === 'done') {
-          const record = progress.record(quest.id, e.total);
+          let record = progress.record(quest.id, e.total);
+          if (variant) record = progress.record(`${quest.id}:${variant.id}`, e.total);
           const i = COURSE.indexOf(quest.id);
           ui.showResult(quest, runner.result, record, quest.kind === 'lesson' && i >= 0 && i < COURSE.length - 1 ? COURSE[i + 1] : null);
         }
+      }
+      // старт по отсчёту: тосты на сигнал и фальстарт
+      const t = runner.state === 'active' ? runner.target(boat, questMark) : null;
+      if (t && t.countdown !== undefined) {
+        if (countdown > 0 && t.countdown === 0) hud.toast('Старт!', 'info', 2500);
+        if (t.early && !early) hud.toast('Фальстарт: вернитесь за линию и стартуйте снова', 'soft', 4000);
+        countdown = t.countdown; early = t.early;
       }
     },
     target() { return runner.state === 'idle' || runner.state === 'done' ? null : runner.target(boat, questMark); },

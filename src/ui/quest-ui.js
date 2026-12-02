@@ -23,7 +23,7 @@ const compass = (rad) => COMPASS[Math.round(((rad / Math.PI * 180) % 360 + 360) 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // lessons, missions — из src/tutorial/quests.js; progress — src/tutorial/progress.js;
-// h — { start(id), route(id), begin(), abort(), retry(), menu(), closed() }
+// h — { start(id), route(id), begin(), abort(), retry(), restart(), variant(id), menu(), closed() }
 export function createQuestUi({ lessons, missions, progress, h }) {
   const course = lessons.map((q) => q.id);
   const el = {
@@ -32,7 +32,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
     card: $('quest-card'), kind: $('qc-kind'), title: $('qc-title'), time: $('qc-time'), steps: $('qc-steps'),
     task: $('qc-task'), fill: $('qc-progress'), say: $('qc-say'), manual: $('qc-manual'), begin: $('qc-begin'), exit: $('qc-exit'),
     result: $('quest-result'), rBadge: $('qr-badge'), rTitle: $('qr-title'), rText: $('qr-text'), rActions: $('qr-actions'),
-    brief: $('quest-brief'), bBadge: $('qb-badge'), bBody: $('qb-body'),
+    brief: $('quest-brief'), bBadge: $('qb-badge'), bBody: $('qb-body'), bOk: $('qb-ok'), countdown: $('quest-countdown'),
   };
   let tab = 'course', boatPos = null, markPos = null;
   makeCollapsible(el.card, { key: 'quest', title: 'Карточка урока', defaultCollapsed: false });
@@ -41,9 +41,13 @@ export function createQuestUi({ lessons, missions, progress, h }) {
   const renderMenu = () => {
     el.course.innerHTML = lessons.map((q, i) => {
       const open = progress.unlocked(course, q.id), done = progress.isDone(q.id), best = progress.best(q.id);
+      // у урока с режимами — лучшее время каждого режима
+      const bests = q.variants
+        ? q.variants.map((v) => [v.ru.label, progress.best(`${q.id}:${v.id}`)]).filter(([, b]) => b !== null).map(([l, b]) => `${esc(l.toLowerCase())} ${fmtTime(b)}`).join(' · ')
+        : best !== null ? fmtTime(best) : '';
       return `<li class="q-item ${done ? 'done' : ''} ${open ? '' : 'locked'}">
         <span class="q-num">${done ? '✓' : open ? i + 1 : '🔒'}</span>
-        <span class="q-text"><b>${esc(q.ru.title)}</b><small>${esc(q.ru.intro)}</small>${best !== null ? `<small class="q-best">Лучшее время ${fmtTime(best)}</small>` : ''}</span>
+        <span class="q-text"><b>${esc(q.ru.title)}</b><small>${esc(q.ru.intro)}</small>${bests ? `<small class="q-best">Лучшее время: ${bests}</small>` : ''}</span>
         <button data-start="${q.id}" ${open ? '' : 'disabled'}>${done ? 'Повторить' : 'Начать'}</button></li>`;
     }).join('');
     el.missions.innerHTML = missions.map((q) => {
@@ -101,6 +105,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
     const b = briefShown;
     el.bBadge.textContent = b.badge;
     el.bBody.innerHTML = '<p class="muted">Загрузка…</p>';
+    el.bOk.classList.remove('hidden');
     loadDialog(b.file).then(({ html, base }) => {
       if (briefShown !== b) return;
       el.bBody.innerHTML = html;
@@ -112,6 +117,8 @@ export function createQuestUi({ lessons, missions, progress, h }) {
         }
       });
       el.bBody.querySelectorAll('a[href]:not([href^="#"])').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
+      // кнопки режимов (data-variant) заменяют «Продолжить»; закрыть окно иначе — режим по умолчанию (первый)
+      el.bOk.classList.toggle('hidden', !!el.bBody.querySelector('[data-variant]'));
     }).catch((e) => {
       if (briefShown !== b) return;
       window.diag?.error('брифинг', e);
@@ -130,6 +137,10 @@ export function createQuestUi({ lessons, missions, progress, h }) {
   $('qb-ok').addEventListener('click', closeBrief);
   $('qb-close').addEventListener('click', closeBrief);
   el.brief.addEventListener('click', (e) => { if (e.target === el.brief) closeBrief(); });
+  el.bBody.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-variant]');
+    if (b) { h.variant(b.dataset.variant); closeBrief(); }
+  });
 
   // --- итог / срыв ---
   const dialog = (badge, title, text, buttons) => {
@@ -173,7 +184,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
       const q = runner.quest, st = runner.state;
       const visible = !!q && st !== 'idle';
       show(el.card, visible);
-      if (!visible) return;
+      if (!visible) { show(el.countdown, false); return; }
       const lesson = q.kind === 'lesson';
       set(el.kind, 'textContent', lesson ? `Урок ${course.indexOf(q.id) + 1}` : 'Миссия');
       set(el.title, 'textContent', q.ru.title);
@@ -195,6 +206,13 @@ export function createQuestUi({ lessons, missions, progress, h }) {
       show(el.manual, !!manual);
       if (manual) set(el.manual, 'href', `manual.html${manual}`);
       show(el.begin, st === 'ready');
+      // старт по отсчёту: секунды до сигнала, фальстарт — пока не вернулись за линию
+      const cd = st === 'active' && target?.countdown !== undefined && (target.countdown > 0 || target.early);
+      show(el.countdown, cd);
+      if (cd) {
+        set(el.countdown, 'innerHTML', target.early ? 'Фальстарт<small>вернитесь за линию</small>' : `${Math.ceil(target.countdown)}<small>до старта</small>`);
+        if (changed(el.countdown, 'early', target.early)) el.countdown.classList.toggle('early', target.early);
+      }
       set(el.exit, 'textContent', st === 'approach' || st === 'ready' ? 'Отменить' : 'Выйти');
     },
 
@@ -211,8 +229,8 @@ export function createQuestUi({ lessons, missions, progress, h }) {
     },
     showFail(q) {
       dialog('Урок прерван', 'Лодка перевернулась',
-        'Ничего страшного: повторите шаг с того же места. В свежий ветер травите шкот в порывах и откренивайте.',
-        [['Выйти из урока', () => h.abort(), 'secondary'], ['Повторить шаг', () => h.retry()]]);
+        'Урок начнётся сначала. В свежий ветер травите шкот в порывах и откренивайте.',
+        [['Выйти из урока', () => h.abort(), 'secondary'], ['Начать урок заново', () => h.restart()]]);
     },
     hideDialog() { el.result.classList.add('hidden'); },
   };
