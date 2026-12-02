@@ -1,7 +1,11 @@
 // Обучающие квесты: линейный курс «Школа шкипера» (уроки) и свободные миссии на демо-карте.
-// Формат — src/tutorial/runner.js. Знаки — поле marks демо-карты (src/maps/demo.js) и навигационные
-// знаки плана («вид@название»). Тексты — в ru: { … } (как в src/ui/glossary.js), задел на перевод.
-// setup урока: старт (x, z, hdg °), ветер (speed м/с, dirDeg — откуда дует, gusts), рифы, шверт,
+// Формат — src/tutorial/runner.js. Тексты — в ru: { … } (как в src/ui/glossary.js), задел на перевод.
+// Урок идёт на карте-песочнице (src/maps/school.js): игра перезагружается с ?map=<setup.world.map>&quest=<id>,
+// мир урока стоит с первого кадра. Знаки урока — его поле marks (буйки { id, kind, x, z }, как marks карты).
+// Знаки миссий — поле marks демо-карты (src/maps/demo.js) и навигационные знаки плана («вид@название»).
+// setup урока: старт (x, z, hdg °), world — карта, время суток, облака, волнение ({ map, timeOfDay, clouds, sea },
+// как в start.json), ветер (speed м/с, dirDeg — откуда дует, gusts, gustStrength, shiftDeg — заходы ±°, по умолчанию 0),
+// рифы, шверт,
 // assist — маска ассистента (src/physics/assist.js): true — канал ведёт ассистент, false — игрок.
 // Необязательные поля setup: speed — ход вперёд на старте, м/с (< 0 — задний); telegraph — { start, min, max }:
 // стартовый ход и пределы (min = max — зафиксирован); compass — слои компаса урока (ключи COMPASS_LAYERS).
@@ -14,15 +18,27 @@
 // { имя: [аргументы] }, их собирает build() из src/tutorial/conditions.js; справочник — docs/quest-conditions.md.
 
 const ALL_AUTO = { sheet: true, board: true, crew: true, reef: true };
+// мир уроков курса: песочница, утро, кучевые облака, волнение от ветра
+const LESSON_WORLD = { map: 'school', timeOfDay: 0.21, clouds: 'Кучевые', sea: { auto: true } };
+// знаки курса в песочнице: открытая вода x −60…360, z −40…90
+const SCHOOL_MARKS = [
+  { id: 'sk-w', kind: 'race', x: -40, z: 25 },   // подветренный
+  { id: 'sk-e', kind: 'race', x: 300, z: 25 },   // наветренный
+  { id: 'sk-n', kind: 'race', x: 130, z: -25 },
+  { id: 'sk-s', kind: 'race', x: 175, z: 75 },
+  { id: 'sk-g1', kind: 'race', x: 40, z: 5 },    // ворота старта и финиша (северный знак)
+  { id: 'sk-g2', kind: 'race', x: 40, z: 45 },
+];
 
 export const LESSONS = [
   {
     id: 'helm', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Руль и компас',
       intro: 'Парусами займётся авто-матрос, вам — только руль. Ведите лодку к жёлтым знакам: стрелка на компасе показывает, куда.',
     },
-    setup: { x: 150, z: -20, hdg: 180, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    setup: { x: 150, z: -20, hdg: 180, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
     dialogs: [{ on: 'start', file: 'helm-start.html' }],
     steps: [
       { ru: { task: 'Дойдите до южного знака', say: 'Руль ←/→ (на таче — слайдер внизу). Лодка поворачивает не сразу — подруливайте заранее.' },
@@ -35,11 +51,12 @@ export const LESSONS = [
   },
   {
     id: 'courses', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Курсы к ветру',
       intro: 'Курс к ветру — угол между носом и направлением, откуда дует ветер. Пройдите тремя главными курсами.',
     },
-    setup: { x: 40, z: 70, hdg: 0, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    setup: { x: 40, z: 70, hdg: 0, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
     steps: [
       { ru: { task: 'Идите галфвиндом 10 секунд', say: 'Галфвинд — ветер точно в борт. Название курса и угол видны внизу панели.' },
         manual: '#courses', bot: { twa: 90 }, check: { hold: [{ pointOfSailIs: 'beam' }, 10] } },
@@ -51,11 +68,12 @@ export const LESSONS = [
   },
   {
     id: 'speed', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Ход и остановка',
       intro: 'Авто-матрос держит ход по «телеграфу»: стоп, средний, полный. Остановить лодку можно только на остром курсе.',
     },
-    setup: { x: 20, z: 70, hdg: 0, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    setup: { x: 20, z: 70, hdg: 0, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
     steps: [
       { ru: { task: 'Сбавьте ход до среднего', say: '↓ (на таче — слайдер «ход» вниз). Матрос потравит шкот, лодка пойдёт медленнее.' },
         manual: '#trim', highlight: 'telegraph', bot: { telegraph: 1 }, check: { hold: [{ telegraphIs: 1 }, 2] } },
@@ -67,11 +85,12 @@ export const LESSONS = [
   },
   {
     id: 'tack', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Поворот оверштаг',
       intro: 'Прямо против ветра парус не тянет. К цели на ветре идут галсами, поворачивая носом через ветер.',
     },
-    setup: { x: 0, z: 25, hdg: 45, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    setup: { x: 0, z: 25, hdg: 45, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
     steps: [
       { ru: { task: 'Сделайте поворот оверштаг', say: 'Уверенно положите руль к ветру и держите: нос пройдёт через ветер, гик перейдёт на другой борт.' },
         manual: '#turns', highlight: 'rudder', bot: { tacks: true }, check: { tacks: 1 } },
@@ -83,11 +102,12 @@ export const LESSONS = [
   },
   {
     id: 'gybe', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Поворот фордевинд',
       intro: 'По ветру поворачивают кормой через ветер. Гик перелетает резко — поворачивайте плавно.',
     },
-    setup: { x: 280, z: 25, hdg: 250, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
+    setup: { x: 280, z: 25, hdg: 250, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: ALL_AUTO },
     steps: [
       { ru: { task: 'Сделайте поворот фордевинд', say: 'Уваливайтесь, пока ветер не окажется точно сзади, и чуть дальше: гик перейдёт на другой борт.' },
         manual: '#turns', highlight: 'rudder', bot: { zigzag: 160 }, check: { gybes: 1 } },
@@ -99,11 +119,12 @@ export const LESSONS = [
   },
   {
     id: 'sheet', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Шкот',
       intro: 'Теперь шкот ваш, остальное — на матросе. Правило: травите, пока парус не заполощет, и чуть выберите обратно.',
     },
-    setup: { x: 20, z: 75, hdg: 0, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: { ...ALL_AUTO, sheet: false } },
+    setup: { x: 20, z: 75, hdg: 0, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: { ...ALL_AUTO, sheet: false } },
     steps: [
       { ru: { task: 'Настройте шкот на галфвинде', say: '↑ выбрать, ↓ травить. Зелёная риска на шкале — лучший угол гика.' },
         manual: '#trim', highlight: 'sheet', bot: { twa: 90 }, check: { hold: [{ all: [{ pointOfSailIs: 'beam' }, { trimmed: 'sheet' }] }, 5] } },
@@ -115,11 +136,12 @@ export const LESSONS = [
   },
   {
     id: 'balance', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Откренка и шверт',
       intro: 'Ветер посвежел. Рулевой и шверт — ваши: откренивайте на крене, поднимайте шверт на полных курсах.',
     },
-    setup: { x: 0, z: 70, hdg: 30, wind: { speed: 9, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: { ...ALL_AUTO, crew: false, board: false } },
+    setup: { x: 0, z: 70, hdg: 30, world: LESSON_WORLD, wind: { speed: 9, dirDeg: 90, gusts: false }, reefs: 0, board: 1, assist: { ...ALL_AUTO, crew: false, board: false } },
     steps: [
       { ru: { task: 'Бейдевинд с откренкой — 10 секунд', say: 'Крен больше 18° — выходите на откренку (Z / X / C, на таче — ◀ ⇄ ▶). Зелёная риска у «Экипажа» — где сидеть.' },
         manual: '#heel', highlight: 'crew', bot: { twa: 52 }, check: { hold: [{ all: [{ pointOfSailIs: 'beat' }, { trimmed: 'crew' }, { heelBelow: 28 }] }, 10] } },
@@ -131,11 +153,12 @@ export const LESSONS = [
   },
   {
     id: 'reef', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Рифы',
       intro: 'Свежий ветер с порывами, и всё управление ваше. Уменьшите парус, пока лодку не положило.',
     },
-    setup: { x: 0, z: 60, hdg: 0, wind: { speed: 12, dirDeg: 90, gusts: true, gustStrength: 0.3 }, reefs: 0, board: 1, assist: false },
+    setup: { x: 0, z: 60, hdg: 0, world: LESSON_WORLD, wind: { speed: 12, dirDeg: 90, gusts: true, gustStrength: 0.3 }, reefs: 0, board: 1, assist: false },
     steps: [
       { ru: { task: 'Возьмите риф', say: 'R (на таче — «+» у рифов). Пока риф берётся, потравите шкот, чтобы не лечь.' },
         manual: '#heel', highlight: 'reef', bot: { twa: 90 }, check: { reefed: 1 } },
@@ -145,11 +168,12 @@ export const LESSONS = [
   },
   {
     id: 'exam', kind: 'lesson',
+    marks: SCHOOL_MARKS,
     ru: {
       title: 'Экзамен',
       intro: 'Всё сами, без матроса: старт в воротах, обход двух знаков, финиш в тех же воротах. Касание знака — 10 секунд штрафа.',
     },
-    setup: { x: -10, z: 40, hdg: 60, wind: { speed: 7, dirDeg: 90, gusts: true, gustStrength: 0.25 }, reefs: 0, board: 1, assist: false },
+    setup: { x: -10, z: 40, hdg: 60, world: LESSON_WORLD, wind: { speed: 7, dirDeg: 90, gusts: true, gustStrength: 0.25 }, reefs: 0, board: 1, assist: false },
     steps: [
       { ru: { task: 'Старт: пройдите ворота на восток', say: 'Ворота — два жёлтых знака. Время уже идёт.' },
         manual: '#upwind', check: { gate: ['sk-g1', 'sk-g2'] }, penalty: { touched: [] } },

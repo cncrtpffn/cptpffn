@@ -41,5 +41,17 @@ export function createLoading(weights) {
       box.classList.add('out');
       setTimeout(() => box.remove(), 400);
     },
+    // снова закрыть игру экраном загрузки перед уходом со страницы (переход в урок и обратно):
+    // экран проявляется за 0.4 с, промис — когда он закрыл всё
+    cover(text) {
+      label.textContent = text;
+      log.replaceChildren();
+      fill.style.width = '0';
+      box.classList.add('out');
+      document.body.append(box);
+      void box.offsetWidth; // применить opacity 0 до снятия класса, иначе перехода не будет
+      box.classList.remove('out');
+      return new Promise((resolve) => setTimeout(resolve, 400));
+    },
   };
 }

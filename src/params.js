@@ -6,7 +6,7 @@
 export const PARAM_GROUPS = ['Карта и старт', 'Ветер и лодка', 'Камера', 'Сцена', 'Отладка'];
 
 export const GAME_PARAMS = [
-  { name: 'map', kind: 'str', group: 'Карта и старт', values: 'demo | archipelago', example: 'archipelago',
+  { name: 'map', kind: 'str', group: 'Карта и старт', values: 'demo | archipelago | school', example: 'archipelago',
     desc: 'карта из src/maps/index.js; без параметра — демо' },
   { name: 'pos', kind: 'list', group: 'Карта и старт', values: 'x,z[,курс°]', example: '160,-90,180',
     desc: 'поставить лодку в точку (м) с курсом; туда же возвращает «Вернуть лодку»' },

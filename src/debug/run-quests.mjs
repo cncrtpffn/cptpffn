@@ -14,6 +14,7 @@ import { createQuestBot } from './quest-bot.js';
 import { DEG } from '../config.js';
 import { LESSONS, MISSIONS, QUESTS } from '../tutorial/quests.js';
 import { DEMO } from '../maps/demo.js';
+import { MAPS } from '../maps/index.js';
 export { simulate };
 
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
@@ -21,12 +22,12 @@ const dt = 1 / 120;
 let fails = 0;
 const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
 
-// Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts }.
+// Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
 //   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) }
 // setup квеста: assist, telegraph { start, min, max }, speed (м/с); у шага — assist, telegraph
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true } = {}) {
-  const wind = new Wind({ speed: w.speed, dirDeg: w.dirDeg ?? 0, gusts: !!w.gusts, gustStrength: w.gustStrength ?? 0.3, shiftDeg: w.gusts ? 12 : 0 });
+  const wind = new Wind({ speed: w.speed, dirDeg: w.dirDeg ?? 0, gusts: !!w.gusts, gustStrength: w.gustStrength ?? 0.3, shiftDeg: w.shiftDeg ?? (w.gusts ? 12 : 0) });
   const waves = new Waves(); waves.configure(0, 0, w.speed);
   const boat = new Boat(); boat.reset(start.x, start.z, (start.hdg ?? 0) * DEG);
   boat.u = quest.setup?.speed ?? 0;
@@ -197,17 +198,21 @@ out('\n=== Синтетический урок: осмотреться, выйт
   check(rr.runner.state === 'done', `пройден (${rr.runner.state}, шаг ${rr.runner.stepIndex}, ${rr.t.toFixed(0)} с)`);
 }
 
-// --- настоящие уроки и миссии (src/tutorial/quests.js) на знаках демо-карты ---
+// --- настоящие уроки (на своих знаках, как в песочнице) и миссии (на знаках демо-карты), src/tutorial/quests.js ---
 // Навигационные знаки плана строятся вместе с миром (нужен three) — их координаты здесь вручную, с демо-карты
 const NAV = {
   'lateral-red@Маячная бухточка': { x: 137.1, z: -153.7 }, 'lateral-green@Маячная бухточка': { x: 142.9, z: -126.3 },
   'lateral-red@бухта Сирены': { x: -133.1, z: -222.8 }, 'lateral-green@бухта Сирены': { x: -106.9, z: -317.2 },
 };
 const DEMO_MARKS = { ...Object.fromEntries(DEMO.marks.map((m) => [m.id, m])), ...Object.fromEntries(Object.entries(NAV).map(([k, v]) => [k, { ...v, kind: 'point' }])) };
+// урок — в песочнице: только его знаки; ветер урока не гуляет, если shiftDeg не задан (как в main.js)
+const lessonMarks = (q) => Object.fromEntries((q.marks ?? []).map((m) => [m.id, m]));
+const lessonWind = (q) => ({ ...q.setup.wind, shiftDeg: q.setup.wind.shiftDeg ?? 0 });
 out('\n=== Уроки курса (бот, ветер урока) ===');
+check(LESSONS.every((q) => MAPS[q.setup.world?.map] && q.marks?.length), 'у каждого урока карта из src/maps/index.js и свои знаки');
 for (const q of LESSONS) {
   const s = q.setup;
-  const r = simulate(q, { marks: DEMO_MARKS, start: { x: s.x, z: s.z, hdg: s.hdg }, wind: s.wind, maxTime: 900 });
+  const r = simulate(q, { marks: lessonMarks(q), start: { x: s.x, z: s.z, hdg: s.hdg }, wind: lessonWind(q), maxTime: 900 });
   const res = r.runner.result;
   check(r.runner.state === 'done', `${q.id.padEnd(9)} ${r.runner.state === 'done' ? `${res.time.toFixed(0)} с, штрафов ${res.penalties}` : `${r.runner.state}, шаг ${r.runner.stepIndex}`}  [${r.log.filter((l) => !l.includes('start')).map((l) => l.split('s ')[0]).join(', ')}]  макс. уход ${r.span}`);
 }
@@ -246,7 +251,7 @@ out('\n=== Квесты — чистые данные ===');
   check(throws({ reahc: ['A'] }) && throws({ reach: 'A', gate: ['A', 'B'] }) && throws({ hold: ['beam', 10] }) && throws(null),
     'опечатка, два ключа, не объект на месте условия — ошибка');
   // JSON-копия урока проходится так же, как оригинал
-  const q = LESSONS[0], s = q.setup, run = (qq) => simulate(qq, { marks: DEMO_MARKS, start: { x: s.x, z: s.z, hdg: s.hdg }, wind: s.wind });
+  const q = LESSONS[0], s = q.setup, run = (qq) => simulate(qq, { marks: lessonMarks(q), start: { x: s.x, z: s.z, hdg: s.hdg }, wind: lessonWind(q) });
   const a = run(q).runner.result, b = run(JSON.parse(JSON.stringify(q))).runner.result;
   check(a && b && a.time === b.time && a.penalties === b.penalties, `JSON-копия «${q.id}»: ${b ? b.time.toFixed(1) : '—'} с, как оригинал`);
 }

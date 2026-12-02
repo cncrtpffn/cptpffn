@@ -63,18 +63,46 @@ const START_JSON = await fetch('start.json').then((r) => {
 const P = readParams();
 const MAP = MAPS[P.map] ?? MAPS.demo;
 const MAP_ID = MAPS[P.map] ? P.map : 'demo';
+// текущий URL с заменой параметров (null — убрать)
+function withParams(ps, href = location.href) {
+  const u = new URL(href);
+  for (const [k, v] of Object.entries(ps)) if (v === null) u.searchParams.delete(k); else u.searchParams.set(k, v);
+  return u.href;
+}
+// урок идёт на своей карте-песочнице (setup.world.map, src/maps/school.js): ?quest=<урок> на другой карте —
+// сразу перезагрузка туда, до сборки мира; миссии — на демо. LESSON — урок этой загрузки: мир, старт лодки и буйки — его
+const LESSON = LESSONS.find((q) => q.id === P.quest) ?? null;
+const questMap = LESSON ? LESSON.setup.world.map : MISSIONS.some((q) => q.id === P.quest) ? 'demo' : null;
+if (questMap && MAP_ID !== questMap) {
+  location.replace(withParams({ map: questMap === 'demo' ? null : questMap }));
+  await new Promise(() => {});
+}
 // сохранение мира (src/save.js): поверх start.json — погода, время, камера; лодка — на месте прошлой сессии.
-// С ?pos, ?t и ?nosave сохранение не читается и не пишется (отладочный старт не затирает прогресс)
-const useSave = !P.nosave && !P.pos && !('t' in P);
+// С ?pos, ?t и ?nosave и на картах с save: false (песочница уроков) сохранение не читается и не пишется
+const useSave = !P.nosave && !P.pos && !('t' in P) && MAP.save !== false;
 let store = null;
 try { store = localStorage; } catch { /* хранилище недоступно */ }
 const saved = useSave ? readSave(store, MAP_ID) : null;
-const START = mergeStart(START_JSON, saved);
+// мир урока — в формате снимка сохранения: время, облака, волнение, ветер (shiftDeg по умолчанию 0 — не гуляет)
+function lessonStart({ world: w, wind: wd }) {
+  return {
+    ...(w.timeOfDay !== undefined && { timeOfDay: w.timeOfDay }),
+    weather: {
+      ...(w.clouds && { clouds: w.clouds }), ...(w.sea && { sea: w.sea }),
+      wind: { speed: wd.speed, dirDeg: wd.dirDeg, gusts: !!wd.gusts, gustStrength: wd.gustStrength ?? 0.3, shiftDeg: wd.shiftDeg ?? 0 },
+    },
+  };
+}
+const START = mergeStart(START_JSON, LESSON ? lessonStart(LESSON.setup) : saved);
 // старт карты — для «Вернуть лодку»; сохранённая позиция — только при загрузке
 const startBoat = { ...START.boat, ...MAP.start };
 if (P.pos) {
   const [x, z, h] = P.pos;
   Object.assign(startBoat, { x, z }, Number.isFinite(h) && { headingDeg: h });
+}
+if (LESSON) {
+  const s = LESSON.setup;
+  Object.assign(startBoat, { x: s.x, z: s.z, headingDeg: s.hdg, reefs: s.reefs ?? 0, board: s.board ?? 1 });
 }
 
 loading.step('Рендерер');
@@ -130,16 +158,17 @@ loading.step('Небо и свет');
 await loading.frame();
 // препятствия на воде (src/physics/obstacles.js): регатные знаки лёгкие — лодка их отталкивает,
 // навигационные буи и мостки неподвижны. Буй в сцене следует за своим препятствием (d.obs)
-// Знаки квестов (world.marks): race — лёгкие, start — неподвижные, point — невидимые (без препятствия).
-// id: знаки квестов — свой, навигационные — «вид@название», регатные карты — buoy-N
+// Знаки квестов (world.marks и буйки урока этой загрузки): race — лёгкие, start — неподвижные, point — невидимые
+// (без препятствия). id: знаки квестов — свой, навигационные — «вид@название», регатные карты — buoy-N
+const marks = [...world.marks, ...(LESSON?.marks ?? [])];
 const obstacles = createObstacles();
 const BUOY_R = { 'lateral-red': 0.7, 'lateral-green': 0.7, race: 0.9, start: 0.6 };
 const LIGHT = { undefined: 40, race: 40 }; // кг; остальные неподвижны
-const buoyDefs = [...world.buoys, ...world.marks.filter((m) => m.kind !== 'point')].map((d, i) => ({ ...d, obs: obstacles.addCircle({
+const buoyDefs = [...world.buoys, ...marks.filter((m) => m.kind !== 'point')].map((d, i) => ({ ...d, obs: obstacles.addCircle({
   id: d.id ?? (d.name ? `${d.kind}@${d.name}` : `buoy-${i}`), kind: !d.kind || d.kind === 'race' ? 'mark' : 'buoy', x: d.x, z: d.z,
   r: d.kind ? BUOY_R[d.kind] ?? 0.75 : 0.55, mass: LIGHT[d.kind] ?? Infinity }) }));
 // знаки для квестов по id (якорная точка; лёгкий знак может отъехать на пару метров)
-const questMarks = new Map([...world.marks.map((m) => [m.id, m]), ...buoyDefs.map((d) => [d.obs.id, { x: d.x, z: d.z }])]);
+const questMarks = new Map([...marks.map((m) => [m.id, m]), ...buoyDefs.map((d) => [d.obs.id, { x: d.x, z: d.z }])]);
 world.piers.forEach((p, i) => obstacles.addBox({ id: `pier-${i}`, ...p, kind: 'pier' }));
 const env = critical('env', 'окружение', () => createEnvironment(scene, { ...SCENE, timeOfDay: START.timeOfDay, shadowSize: isTouchDevice() ? 1024 : 4096,
   buoys: buoyDefs, shadowRange: isTouchDevice() ? 70 : 120 }));
@@ -352,18 +381,43 @@ optional('collapse', 'сворачивание панелей', () => {
 });
 
 // --- обучающие квесты: курс «Школа шкипера» и миссии (src/tutorial/*, карточка и меню — src/ui/quest-ui.js) ---
-// Урок переносит лодку к своему старту, ставит свой ветер и маску ассистента; после урока всё возвращается.
+// Урок — отдельная загрузка игры на карте-песочнице с миром урока (LESSON выше): вход в урок и выход из него —
+// перезагрузка страницы под экраном загрузки. Адрес фриплея на время урока — в sessionStorage (RETURN_KEY),
+// фриплей сохраняется сам по pagehide и поднимается с сохранения. Повтор урока и шага — на месте.
 // Миссия: плыть к зоне старта (стрелка на компасе), там «Начать»; ветер и помощь — как у игрока
+const RETURN_KEY = 'catboat.lessonReturn', MENU_KEY = 'catboat.questMenu';
+let leaving = false;
+async function leave(url, text) {
+  if (leaving) return;
+  leaving = true;
+  await loading.cover(text);
+  location.replace(url);
+}
+// в урок: с фриплея запомнить, куда вернуться (без ?quest — иначе снова проложится миссия)
+function goLesson(id) {
+  const quest = LESSONS.find((q) => q.id === id);
+  if (!LESSON) try { sessionStorage.setItem(RETURN_KEY, withParams({ quest: null })); } catch { /* хранилище недоступно */ }
+  leave(withParams({ map: quest.setup.world.map, quest: id, pos: null }), quest.ru.title);
+}
+// из урока во фриплей; menu — открыть там меню курса, quest — проложить курс к миссии
+function goBack({ menu = false, quest = null } = {}) {
+  let url = null;
+  try {
+    url = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    if (menu) sessionStorage.setItem(MENU_KEY, '1');
+  } catch { /* хранилище недоступно */ }
+  leave(withParams({ quest }, url ?? withParams({ map: null })), 'Возвращаемся');
+}
 const obsById = new Map(buoyDefs.map((d) => [d.obs.id, d.obs]));
 const questMark = (id) => questMarks.get(id);
 const questMarkNow = (id) => obsById.get(id) ?? questMarks.get(id); // лёгкий знак мог отъехать
-let compassCtl = null; // компас у лодки для уроков: { state(), apply({ enabled, layers }) } — задаётся с компасом ниже
+let compassCtl = null; // компас у лодки для уроков: { apply({ enabled, layers }) } — задаётся с компасом ниже
 const questView = { x: 0, z: 0, yaw: 0 }, camDir = new THREE.Vector3(); // взгляд камеры для условия looking
 const quests = optional('quests', 'обучение', () => {
   const runner = createQuestRunner(QUESTS);
   const progress = createProgress({ knownIds: QUESTS.map((q) => q.id), unlockAll: P.quests === 'all' });
   const marker = createQuestMarker(scene);
-  let saved = null;      // мир до урока: ветер, ассистент, компас
   let introToast = null; // тост intro, отложенный до закрытия брифинга
   let menuPause = false;
   const lesson = () => runner.quest?.kind === 'lesson' && runner.state !== 'idle';
@@ -380,15 +434,6 @@ const quests = optional('quests', 'обучение', () => {
   };
   // слои-подсказки компаса урока (ключи COMPASS_LAYERS); компас на время урока включён
   const applyCompass = (layers) => { if (layers) compassCtl?.apply({ enabled: true, layers }); };
-  const restore = () => {
-    if (!saved) return;
-    Object.assign(wind, saved.wind);
-    assist.setChannels(saved.mask);
-    setAssist(saved.assistOn, false);
-    assist.setRange();
-    if (saved.compass) compassCtl?.apply(saved.compass);
-    saved = null;
-  };
   // перенос лодки: позиция и курс, рифы и шверт, ход вперёд speed (м/с, < 0 — задний); сброс следов и камера сразу к лодке
   const teleport = (x, z, psi, reefs, board, speed = 0) => {
     boat.reset(x, z, psi);
@@ -402,11 +447,14 @@ const quests = optional('quests', 'обучение', () => {
     lessons: LESSONS, missions: MISSIONS, progress,
     h: {
       start: (id) => q.start(id),
-      route: (id) => { q.abort(); runner.select(id); hud.toast(`Курс проложен: ${runner.quest.ru.title}`); },
+      route: (id) => {
+        if (LESSON) { goBack({ quest: id }); return; }
+        q.abort(); runner.select(id); hud.toast(`Курс проложен: ${runner.quest.ru.title}`);
+      },
       begin: () => { ui.preloadBriefs(runner.quest); runner.start(runner.quest.id, boat); progress.started(runner.quest.id); },
       abort: () => q.abort(),
       retry: () => q.retry(),
-      menu: () => { q.abort(); q.openMenu(); },
+      menu: () => { if (LESSON) goBack({ menu: true }); else { q.abort(); q.openMenu(); } },
       closed: () => { menuPause = false; },
     },
   });
@@ -414,15 +462,15 @@ const quests = optional('quests', 'обучение', () => {
     runner, progress, ui, marker,
     get halted() { return menuPause || ui.dialogOpen || ui.briefOpen; },
     get lessonActive() { return lesson(); },
+    // урок этой загрузки — на месте (мир уже его), другой урок — перезагрузка в него; миссия — во фриплее
     start(id) {
       const quest = runner.get(id);
       if (!quest) return;
+      if (quest.kind === 'mission') { if (LESSON) goBack({ quest: id }); else { q.abort(); runner.select(id); } return; }
+      if (id !== LESSON?.id) { goLesson(id); return; }
       ui.hideDialog();
       document.body.classList.remove('quest-failed');
-      if (quest.kind === 'mission') { q.abort(); runner.select(id); return; }
-      if (!saved) saved = { wind: { baseSpeed: wind.baseSpeed, baseDirDeg: wind.baseDirDeg, gusts: wind.gusts, gustStrength: wind.gustStrength }, assistOn, mask: { ...assist.channels }, compass: compassCtl?.state() };
       const s = quest.setup;
-      Object.assign(wind, { baseSpeed: s.wind.speed, baseDirDeg: s.wind.dirDeg, gusts: !!s.wind.gusts, gustStrength: s.wind.gustStrength ?? 0.3 });
       teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1, s.speed ?? 0);
       applyMask(s.assist);
       applyTelegraph({ start: 2, ...s.telegraph });
@@ -434,13 +482,14 @@ const quests = optional('quests', 'обучение', () => {
       introToast = quest.dialogs?.some((d) => d.on === 'start') ? quest.ru.intro : null;
       if (!introToast) hud.toast(quest.ru.intro, 'info', 6000);
     },
+    // выход из урока — во фриплей; миссия просто сбрасывается
     abort() {
+      if (LESSON) { goBack(); return; }
       ui.hideDialog();
       ui.clearBriefs();
       introToast = null;
       document.body.classList.remove('quest-failed');
       runner.abort();
-      restore();
     },
     // повтор шага после переворота: на старт шага с теми же рифами и швертом
     retry() {
@@ -511,9 +560,8 @@ if (boatCompass) {
   try { layers = JSON.parse(localStorage.getItem(COMPASS_LAYERS_KEY)) || []; } catch { /* нет или испорчено */ }
   if ('compassLayers' in P) layers = P.compassLayers === 'all' ? Object.keys(COMPASS_LAYERS) : P.compassLayers.split(',');
   layers.forEach((k) => boatCompass.setLayer(k, true));
-  // уроки: включить компас и свои слои, после урока — вернуть как было (localStorage не трогаем)
+  // уроки: включить компас и свои слои (localStorage не трогаем — после урока фриплей поднимется с выбором игрока)
   compassCtl = {
-    state: () => ({ enabled: boatCompass.enabled, layers: Object.keys(boatCompass.layers).filter((k) => boatCompass.layers[k]) }),
     apply({ enabled, layers: ls }) {
       setCompass(enabled, false);
       for (const k of Object.keys(COMPASS_LAYERS)) boatCompass.setLayer(k, ls.includes(k));
@@ -535,6 +583,11 @@ if (quests && P.quest) {
   const qq = quests.runner.get(P.quest);
   if (qq) quests.start(P.quest);
 }
+// вернулись из урока по «Меню» — открыть меню курса
+try {
+  if (quests && sessionStorage.getItem(MENU_KEY)) quests.openMenu();
+  sessionStorage.removeItem(MENU_KEY);
+} catch { /* хранилище недоступно */ }
 
 // --- сохранение мира (src/save.js): раз в 5 с плавания, при сворачивании и закрытии вкладки.
 // Во время урока не пишем — лодку перенёс урок; после перезагрузки она там, где была до урока
