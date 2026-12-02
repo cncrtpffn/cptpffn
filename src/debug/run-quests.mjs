@@ -165,6 +165,8 @@ out('\n=== Нос, камера, угол к ветру, задний ход ===
 out('\n=== Парус, снос, смена ветра ===');
 {
   const fake = (extra) => ({ boat: { sail: { status: 'ok' }, speed: 2, leeway: 0, ...extra }, wind: null, mark: () => null, advice: null, assist: null });
+  check(C.crewWindward().update(dt, fake({ crewPos: 2, aw: { twa: 0.8 } })).done && C.crewWindward().update(dt, fake({ crewPos: -1, aw: { twa: -0.8 } })).done
+    && !C.crewWindward().update(dt, fake({ crewPos: -2, aw: { twa: 0.8 } })).done, 'crewWindward: рулевой на борту, откуда дует ветер');
   check(C.sailIs('luff').update(dt, fake({ sail: { status: 'luff' } })).done && !C.sailIs('luff').update(dt, fake({})).done, "sailIs('luff')");
   check(C.leewayAbove(8).update(dt, fake({ leeway: -10 * DEG })).done && !C.leewayAbove(8).update(dt, fake({ leeway: 5 * DEG })).done
     && C.leewayBelow(4).update(dt, fake({ leeway: 2 * DEG })).done && !C.leewayBelow(4).update(dt, fake({ leeway: 2 * DEG, speed: 0.1 })).done,

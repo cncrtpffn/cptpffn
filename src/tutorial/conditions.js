@@ -168,6 +168,8 @@ export const sailIs = (status) => instant(({ boat }) => boat.sail.status === sta
 // дрейф: угол между носом и направлением движения (boat.leeway), больше / меньше deg; на месте (< 0.3 м/с) — не считается
 export const leewayAbove = (deg) => instant(({ boat }) => boat.speed > 0.3 && Math.abs(boat.leeway) > deg * DEG);
 export const leewayBelow = (deg) => instant(({ boat }) => boat.speed > 0.3 && Math.abs(boat.leeway) < deg * DEG);
+// рулевой на наветренном борту (на банке или на откренке): борт рулевого совпадает с бортом, откуда дует ветер
+export const crewWindward = () => instant(({ boat }) => !!boat.crewPos && Math.sign(boat.crewPos) === Math.sign(boat.aw.twa));
 // угол к истинному ветру: больше / меньше deg (нос отошёл от ветра / упёрлись в ветер)
 export const twaAbove = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) > deg * DEG);
 export const twaBelow = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) < deg * DEG);
@@ -240,7 +242,7 @@ export function touched(id) {
 const FACTORIES = {
   reach, gate, round, pointOfSailIs, hold, tacks, gybes, reefed, stopNear, heelBelow, speedAbove, speedBelow,
   boardBelow, boardAbove, telegraphIs, trimmed, all, any, seq, touched, facing, looking, twaAbove, twaBelow, astern,
-  startGate, sailIs, leewayAbove, leewayBelow,
+  startGate, sailIs, leewayAbove, leewayBelow, crewWindward,
 };
 // какие аргументы — сами условия (собираются рекурсивно): индексы или 'all'
 const NESTED = { hold: [0], all: 'all', any: 'all', seq: 'all' };

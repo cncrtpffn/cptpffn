@@ -173,6 +173,7 @@ variants?: [{ id, ru: { label }, assist }]  // режимы на выбор (э�
 | `sailIs` | `status` | состояние паруса `boat.sail.status`: `'luff'` полощет, `'stall'` перетянут, `'ok'`, `'run'` (ветер сзади), `'gybe'` | `{ hold: [{ sailIs: 'luff' }, 1] }` |
 | `leewayAbove` | `deg` | снос: `|boat.leeway|` (угол между носом и направлением движения) больше `deg`; медленнее 0.3 м/с — нет | `{ leewayAbove: 8 }` |
 | `leewayBelow` | `deg` | снос меньше `deg`; медленнее 0.3 м/с — нет | `{ leewayBelow: 4 }` |
+| `crewWindward` | — | рулевой на наветренном борту (банка или откренка); мягче, чем `trimmed: 'crew'`, который при малом крене требует банку, а при большом — откренку | `{ crewWindward: [] }` |
 
 `pointOfSailIs` считает курс так же, как HUD (`pointOfSail` в `src/physics/trim.js`): границы
 |twa| 22° / 75° / 100° / 165° с гистерезисом 3°. Ниже 22° — мёртвый угол (левентик), `'irons'`.
