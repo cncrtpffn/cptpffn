@@ -179,7 +179,37 @@ def board_drift():
     b.append(text(W - 10, 20, 'вид сверху', 'end', 'soft'))
     return svg(W, H, 'Бейдевинд: со швертом поднятым лодку сносит боком мимо буя, с опущенным — идёт на буй', b)
 
-SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim, 'balance-heel': balance_heel, 'board-drift': board_drift}
+# --- урок 9: схема гонки. Ветер сверху (в игре — с востока), знаки экзамена ---
+def exam_course():
+    W, H = 600, 420
+    def P(gx, gz): return 300 + gz * 2.9, 300 - (gx - 40) * 1.5
+    G1, G2, Wm, X = P(40, 5), P(40, 45), P(200, 25), P(120, -30)
+    S = ((G1[0] + G2[0]) / 2, G1[1])
+    b = [wind(40, 12)]
+    b.append(line(*G1, *G2, 'gate'))
+    zig = [(S[0] + 20, S[1] + 30), (S[0] + 12, S[1] - 4), (S[0] - 40, S[1] - 60), (S[0] + 40, S[1] - 150), (Wm[0] + 14, Wm[1] - 4)]
+    b.append('<path d="M' + ' L'.join(f'{f(x)},{f(y)}' for x, y in zig) + f' Q{f(Wm[0] + 8)},{f(Wm[1] - 22)} {f(Wm[0] - 12)},{f(Wm[1] - 8)}" class="route"/>')
+    b.append(f'<path d="M{f(Wm[0] - 12)},{f(Wm[1] - 8)} L{f(X[0] - 2)},{f(X[1] - 14)} Q{f(X[0] - 16)},{f(X[1] + 2)} {f(X[0] + 4)},{f(X[1] + 14)} L{f(S[0] - 10)},{f(S[1] + 34)}" class="route"/>')
+    b += [mark(*G1), mark(*G2), mark(*Wm), mark(*X)]
+    b.append(text(G2[0] + 14, G2[1] + 5, 'старт и финиш', 'start', 'b'))
+    b.append(text(G2[0] + 14, G2[1] + 21, 'между двумя знаками', 'start', 'soft'))
+    b.append(boat(S[0] + 30, S[1] + 40, 45, boom=-14, crew=1, scale=1.2))
+    b.append(text(S[0] + 54, S[1] + 48, 'отсчёт 10 с,', 'start', 'soft'))
+    b.append(text(S[0] + 54, S[1] + 64, 'старт по сигналу', 'start', 'soft'))
+    b.append(text(Wm[0] + 14, Wm[1] + 5, '<tspan class="num">1</tspan> верхний знак'))
+    b.append(text(Wm[0] + 14, Wm[1] + 21, 'дальше ветер окрепнет', 'start', 'f', 13))
+    b.append(text(X[0] - 14, X[1] + 5, 'боковой знак <tspan class="num">2</tspan>', 'end'))
+    b.append(text(X[0] - 14, X[1] + 21, 'фордевинд', 'end', 'soft'))
+    b.append(text(S[0] + 52, S[1] - 110, 'лавировка', 'start', 'b'))
+    m2 = ((Wm[0] + X[0]) / 2 - 20, (Wm[1] + X[1]) / 2 - 22)
+    b.append(text(*m2, 'бакштаг', 'end', 'b'))
+    m3 = ((X[0] + S[0]) / 2 - 24, (X[1] + S[1]) / 2 + 26)
+    b.append(text(*m3, 'бакштаг на финиш', 'end', 'b'))
+    b.append(text(W - 10, H - 8, 'знаки оставляем слева, касание — +10 с', 'end', 'soft'))
+    return svg(W, H, 'Гонка: старт по сигналу между двумя знаками, лавировка к верхнему знаку, бакштаг к боковому, финиш через ту же линию', b)
+
+SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim, 'balance-heel': balance_heel, 'board-drift': board_drift,
+           'exam-course': exam_course}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or SCHEMES:

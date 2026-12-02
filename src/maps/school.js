@@ -15,7 +15,7 @@ export const SCHOOL = {
   smoothTerrain: true,
   save: false,
 
-  // зона уроков — x −60…360, z −40…90 (знаки SCHOOL_MARKS); остров в ~550 м к северу от неё
+  // зона уроков — x −60…360, z −40…90 (знаки уроков — поле marks в src/tutorial/quests.js); остров в ~550 м к северу от неё
   islands: [
     { name: 'Учебный', label: [150, -620], kind: 'mountain', biome: 'atlantic', moist: 0.2, h: 32, cliff: 0.6, cliffH: 10, lowland: 25, shelf: 26,
       lobes: [[150, -620, 100, 55, 10], [235, -650, 50, 30, -25]] },

@@ -132,11 +132,11 @@ variants?: [{ id, ru: { label }, assist }]  // режимы на выбор (э�
 
 | условие | аргументы | тип | target | пример |
 |---|---|---|---|---|
-| `reach` | `id, r = 10` | защёлка | знак | `{ reach: ['sk-e', 12] }` |
-| `gate` | `a, b` | защёлка | середина ворот, `gate: [a, b]` | `{ gate: ['sk-g1', 'sk-g2'] }` |
+| `reach` | `id, r = 10` | защёлка | знак | `{ reach: ['t-up', 12] }` |
+| `gate` | `a, b` | защёлка | середина ворот, `gate: [a, b]` | `{ gate: ['ex-g2', 'ex-g1'] }` |
 | `round` | `id, side = 'port', { r = 40, deg = 160, turn = 60, clear }` | защёлка | знак, `round: side` | `{ round: ['sk-s', 'starboard'] }` |
 | `stopNear` | `id, r = 25, v = 0.5` | защёлка | знак | `{ stopNear: 'ms-lh-berth' }` |
-| `startGate` | `a, b, secs = 10` | защёлка | ворота, как у `gate`, + `countdown`, `early` | `{ startGate: ['sk-g1', 'sk-g2', 10] }` |
+| `startGate` | `a, b, secs = 10` | защёлка | ворота, как у `gate`, + `countdown`, `early` | `{ startGate: ['ex-g1', 'ex-g2', 10] }` |
 
 - `reach` — центр лодки ближе `r` к знаку.
 - `gate` — центр лодки пересёк отрезок a→b так, что `a` слева, `b` справа (по ходу движения).

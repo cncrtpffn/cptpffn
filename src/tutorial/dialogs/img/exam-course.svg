@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420" width="600" height="420" role="img" aria-label="Гонка: старт по сигналу между двумя знаками, лавировка к верхнему знаку, бакштаг к боковому, финиш через ту же линию"><style>
+text { font-family: Nunito, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; font-weight: 700; fill: #2c3440; }
+.soft { fill: #5c6675; font-weight: 600; font-size: 13px; }
+.b { font-weight: 800; }
+.w { fill: #e08a1e; font-weight: 800; }
+.num { fill: #e9553b; font-weight: 800; }
+.f { fill: #e9553b; font-weight: 800; }
+.sea { fill: #7cc3e6; opacity: 0.35; }
+.hull { fill: #f4ead6; stroke: #2c3440; stroke-width: 1.5; }
+.sail { fill: #fffaf0; stroke: #2c3440; stroke-width: 1.2; }
+.sail-top { fill: none; stroke: #2c3440; stroke-width: 1.6; }
+.sail-luff { fill: none; stroke: #2c3440; stroke-width: 1.4; stroke-dasharray: 3 2; }
+.spar { stroke: #a8743f; stroke-width: 5; stroke-linecap: round; }
+.spar.thin { stroke-width: 2.2; }
+.mast { fill: #a8743f; stroke: #2c3440; stroke-width: 0.8; }
+.board { fill: #a8743f; stroke: #2c3440; stroke-width: 1.2; }
+.crew { fill: #e9553b; }
+.crew-line { stroke: #e9553b; stroke-width: 4; stroke-linecap: round; }
+.rope { stroke: #5c6675; stroke-width: 1.2; fill: none; }
+.lead { stroke: #5c6675; stroke-width: 1; }
+.dp { stroke: #5c6675; stroke-width: 1; stroke-dasharray: 2 4; }
+.track { fill: none; stroke: #5c6675; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.route { fill: none; stroke: #2f7fd1; stroke-width: 2; stroke-dasharray: 7 5; }
+.wind { stroke: #e08a1e; stroke-width: 3; stroke-linecap: round; marker-end: url(#ah-wind); }
+.force { stroke: #e9553b; stroke-width: 3.5; stroke-linecap: round; marker-end: url(#ah-force); }
+.line { stroke: #5c6675; stroke-width: 2.5; stroke-linecap: round; marker-end: url(#ah-soft); }
+.turn { fill: none; stroke: #e9553b; stroke-width: 2.5; marker-end: url(#ah-accent); }
+.zone-dead { fill: #e9553b; opacity: 0.22; }
+.mark { fill: #ffc93c; stroke: #7a5a00; stroke-width: 1.5; }
+.ring { fill: none; stroke: rgba(80,60,30,0.18); stroke-width: 1.5; }
+.gate { stroke: #5c6675; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.mk-wind { fill: #e08a1e; } .mk-force { fill: #e9553b; } .mk-soft { fill: #5c6675; } .mk-accent { fill: #e9553b; }
+</style><defs><marker id="ah-wind" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-wind"/></marker><marker id="ah-force" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-force"/></marker><marker id="ah-soft" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-soft"/></marker><marker id="ah-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-accent"/></marker></defs><line x1="40" y1="12" x2="40" y2="48" class="wind"/><text x="50" y="28" text-anchor="start" class="w">ветер</text><line x1="314.5" y1="300" x2="430.5" y2="300" class="gate"/><path d="M392.5,330 L384.5,296 L332.5,240 L412.5,150 L386.5,56 Q380.5,38 360.5,52" class="route"/><path d="M360.5,52 L211,166 Q197,182 217,194 L362.5,334" class="route"/><circle cx="314.5" cy="300" r="7" class="mark"/><circle cx="430.5" cy="300" r="7" class="mark"/><circle cx="372.5" cy="60" r="7" class="mark"/><circle cx="213" cy="180" r="7" class="mark"/><text x="444.5" y="305" text-anchor="start" class="b">старт и финиш</text><text x="444.5" y="321" text-anchor="start" class="soft">между двумя знаками</text><g transform="translate(402.5,340) rotate(45) scale(1.2)"><path d="M0,-20 C6,-17 9,-8 9,2 C9,10 8,16 7.5,20 L-7.5,20 C-8,16 -9,10 -9,2 C-9,-8 -6,-17 0,-20 Z" class="hull"/><circle cx="7" cy="8" r="2.6" class="crew"/><path d="M0,-14 Q-9.5,-0.9 -7.3,15.1" class="sail-top"/><line x1="0" y1="-14" x2="-7.3" y2="15.1" class="spar thin"/><circle cx="0" cy="-14" r="2.2" class="mast"/></g><text x="426.5" y="348" text-anchor="start" class="soft">отсчёт 10 с,</text><text x="426.5" y="364" text-anchor="start" class="soft">старт по сигналу</text><text x="386.5" y="65" text-anchor="start" class=""><tspan class="num">1</tspan> верхний знак</text><text x="386.5" y="81" text-anchor="start" class="f" style="font-size:13px">дальше ветер окрепнет</text><text x="199" y="185" text-anchor="end" class="">боковой знак <tspan class="num">2</tspan></text><text x="199" y="201" text-anchor="end" class="soft">фордевинд</text><text x="424.5" y="190" text-anchor="start" class="b">лавировка</text><text x="272.8" y="98" text-anchor="end" class="b">бакштаг</text><text x="268.8" y="266" text-anchor="end" class="b">бакштаг на финиш</text><text x="590" y="412" text-anchor="end" class="soft">знаки оставляем слева, касание — +10 с</text></svg>

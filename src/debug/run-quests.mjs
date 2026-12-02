@@ -282,11 +282,12 @@ const markIds = (spec) => {
     .filter((id) => !q.marks.some((m) => m.id === id)).map((id) => `${q.id}: ${id}`));
   check(!missing.length, `знаки из условий есть в marks урока: ${missing.length ? missing.join(', ') : 'да'}`);
 }
-for (const q of LESSONS) {
+// урок с режимами (variants) — каждым режимом
+for (const [q, variant] of LESSONS.flatMap((q) => (q.variants ? q.variants.map((v) => [q, v.id]) : [[q, null]]))) {
   const s = q.setup;
-  const r = simulate(q, { marks: lessonMarks(q), start: { x: s.x, z: s.z, hdg: s.hdg }, wind: lessonWind(q), maxTime: 900 });
+  const r = simulate(q, { marks: lessonMarks(q), start: { x: s.x, z: s.z, hdg: s.hdg }, wind: lessonWind(q), maxTime: 900, variant });
   const res = r.runner.result;
-  check(r.runner.state === 'done', `${q.id.padEnd(9)} ${r.runner.state === 'done' ? `${res.time.toFixed(0)} с, штрафов ${res.penalties}` : `${r.runner.state}, шаг ${r.runner.stepIndex}`}  [${r.log.filter((l) => !l.includes('start')).map((l) => l.split('s ')[0]).join(', ')}]  макс. уход ${r.span}`);
+  check(r.runner.state === 'done', `${(variant ? `${q.id}:${variant}` : q.id).padEnd(10)} ${r.runner.state === 'done' ? `${res.time.toFixed(0)} с, штрафов ${res.penalties}` : `${r.runner.state}, шаг ${r.runner.stepIndex}`}  [${r.log.filter((l) => !l.includes('start')).map((l) => l.split('s ')[0]).join(', ')}]  макс. уход ${r.span}`);
 }
 out('\n=== Миссии (бот от зоны старта, ассистент, ветер 7 м/с с разных сторон) ===');
 for (const q of MISSIONS) {

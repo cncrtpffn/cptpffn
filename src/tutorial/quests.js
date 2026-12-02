@@ -20,15 +20,7 @@
 const ALL_AUTO = { sheet: true, board: true, crew: true, reef: true };
 // мир уроков курса: песочница, утро, кучевые облака, волнение от ветра
 const LESSON_WORLD = { map: 'school', timeOfDay: 0.21, clouds: 'Кучевые', sea: { auto: true } };
-// знаки курса в песочнице: открытая вода x −60…360, z −40…90
-const SCHOOL_MARKS = [
-  { id: 'sk-w', kind: 'race', x: -40, z: 25 },   // подветренный
-  { id: 'sk-e', kind: 'race', x: 300, z: 25 },   // наветренный
-  { id: 'sk-n', kind: 'race', x: 130, z: -25 },
-  { id: 'sk-s', kind: 'race', x: 175, z: 75 },
-  { id: 'sk-g1', kind: 'race', x: 40, z: 5 },    // ворота старта и финиша (северный знак)
-  { id: 'sk-g2', kind: 'race', x: 40, z: 45 },
-];
+// зона уроков в песочнице — открытая вода x −60…360, z −40…90; у каждого урока свои знаки (поле marks)
 // буи урока 1 «Руль и ход» (старт (150, 80), курс 325°): h-look — справа сзади, чтобы развернуть камеру;
 // h-1 — 67 м, в 25° правее носа; h-2 — 40 м к северу от h-1 (галфвинд)
 const HELM_MARKS = [
@@ -54,6 +46,14 @@ const BAL_MARKS = [
 // буй урока 8 «Шверт» (старт (40, 40) бейдевиндом): d-up — к нему против ветра в конце урока
 const BOARD_MARKS = [
   { id: 'd-up', kind: 'race', x: 180, z: 30 },
+];
+// знаки экзамена: ворота старта и финиша (ex-g1 — северный, слева при старте на восток), верхний и боковой знаки;
+// маршрут — лавировка к ex-w, бакштаг к ex-x, финиш через ворота на запад
+const EXAM_MARKS = [
+  { id: 'ex-g1', kind: 'race', x: 40, z: 5 },
+  { id: 'ex-g2', kind: 'race', x: 40, z: 45 },
+  { id: 'ex-w', kind: 'race', x: 200, z: 25 },
+  { id: 'ex-x', kind: 'race', x: 120, z: -30 },
 ];
 const TRI_MARKS = [
   { id: 'tri-l', kind: 'race', x: 40, z: 30 },
@@ -392,21 +392,36 @@ export const LESSONS = [
   },
   {
     id: 'exam', kind: 'lesson',
-    marks: SCHOOL_MARKS,
+    marks: EXAM_MARKS,
     ru: {
       title: 'Экзамен',
-      intro: 'Всё сами, без матроса: старт в воротах, обход двух знаков, финиш в тех же воротах. Касание знака — 10 секунд штрафа.',
+      intro: 'Гонка: старт по сигналу, против ветра к верхнему знаку, бакштагом к боковому и на финиш. После верхнего знака ветер окрепнет.',
+      outro: 'Курс пройден! Теперь вы — шкипер. Попробуйте свободные миссии — или пройдите экзамен в другом режиме.',
     },
-    setup: { x: -10, z: 40, hdg: 60, world: LESSON_WORLD, wind: { speed: 7, dirDeg: 90, gusts: true, gustStrength: 0.25 }, reefs: 0, board: 1, assist: false },
+    // режим выбирается в брифинге: с матросом (по умолчанию) или всё сам; компас без слоёв урока — экзамен без подсказок.
+    // Старт южнее ворот бейдевиндом, отсчёт 10 с; после верхнего знака 9 м/с с порывами — советчик просит один риф
+    variants: [
+      { id: 'crew', ru: { label: 'С матросом' }, assist: ALL_AUTO },
+      { id: 'solo', ru: { label: 'Всё сам' }, assist: false },
+    ],
+    setup: { x: 20, z: 55, hdg: 40, speed: 2, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: true, gustStrength: 0.1 }, reefs: 0, board: 1 },
+    dialogs: [{ on: 'start', file: 'exam-start.html' }],
     steps: [
-      { ru: { task: 'Старт: пройдите ворота на восток', say: 'Ворота — два жёлтых знака. Время уже идёт.' },
-        manual: '#upwind', check: { gate: ['sk-g1', 'sk-g2'] }, penalty: { touched: [] } },
-      { ru: { task: 'Обогните наветренный знак, оставляя его слева', say: 'Лавировка к восточному знаку.' },
-        manual: '#upwind', check: { round: ['sk-e', 'port'] }, penalty: { touched: [] } },
-      { ru: { task: 'Обогните южный знак, оставляя его справа', say: 'Бакштаг: потравите шкот и поднимите шверт.' },
-        manual: '#courses', check: { round: ['sk-s', 'starboard'] }, penalty: { touched: [] } },
-      { ru: { task: 'Финиш: ворота на запад', say: 'Последний отрезок — полным курсом к воротам.' },
-        manual: '#courses', check: { gate: ['sk-g2', 'sk-g1'] }, penalty: { touched: [] } },
+      { ru: { task: 'Старт по сигналу',
+          say: 'Отсчёт пошёл. Подходите к линии между жёлтыми знаками и пересеките её после сигнала.' },
+        manual: '#upwind', bot: { start: true }, check: { startGate: ['ex-g1', 'ex-g2', 10] }, penalty: { touched: [] } },
+      { ru: { task: 'Верхний знак',
+          say: 'Против ветра — лавировкой. Знак оставьте слева.' },
+        manual: '#upwind', check: { round: ['ex-w', 'port'] }, penalty: { touched: [] },
+        stuck: { after: 120, ru: { say: 'Поворачивайте, когда знак сбоку.' } } },
+      { ru: { task: 'Боковой знак',
+          say: 'Ветер крепчает! Бакштагом к боковому знаку, у знака — фордевинд. Свежо? Травите шкот в порывы, возьмите риф.' },
+        manual: '#heel', wind: { speed: 9, gusts: true, gustStrength: 0.15, ramp: 15 }, check: { round: ['ex-x', 'port'] }, penalty: { touched: [] },
+        stuck: { after: 60, ru: { say: 'Курс к знаку — бакштаг. Знак слева.' } } },
+      { ru: { task: 'Финиш',
+          say: 'Бакштагом через линию старта — на финиш.' },
+        manual: '#courses', check: { gate: ['ex-g2', 'ex-g1'] }, penalty: { touched: [] },
+        stuck: { after: 60, ru: { say: 'Финиш — между теми же жёлтыми знаками, с востока на запад.' } } },
     ],
   },
 ];
