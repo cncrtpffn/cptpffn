@@ -334,7 +334,7 @@ body.auto-sheet #hud-controls.collapsed #ctl-sheet { display: none; }
 .t-fill { position: absolute; background: var(--bar-fill); border-radius: 5px; }
 .t-slider.h .t-fill { top: 0; bottom: 0; left: 50%; width: 0; }
 .t-slider.v .t-fill { left: 0; right: 0; bottom: 0; height: 0; }
-.t-slider.locked .t-fill { background: var(--warn); }
+.t-slider.locked .t-fill, .t-slider.limited .t-fill { background: var(--warn); }
 .t-slider.locked .t-knob { opacity: 0.5; }
 /* отметка оптимума шкота на тач-слайдере: рейка с теми же отступами, что индикатор, риска шире его */
 .t-optrail { position: absolute; top: 22px; bottom: 22px; left: 50%; width: 0; pointer-events: none; }

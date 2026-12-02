@@ -104,7 +104,8 @@ export function createTouchControls(input) {
   const optStyle = ui.querySelector('#t-sheet .t-opt').style;
   let lastRud = NaN, lastSheet = NaN, lastAssist = false, lastOpt = NaN;
   // assist — ассистент, когда включён: если шкот на нём, слайдер шкота задаёт ход (телеграф), индикатор — его ступень.
-  // На полном курсе ход не сбавить — слайдер заблокирован, индикатор красный
+  // На полном курсе ход не сбавить — индикатор красный; слайдер заблокирован, только если и прибавить некуда
+  // (или ход зафиксирован уроком): лишнее «вниз» ассистент отклонит сам, с подсказкой
   // advice — советчик src/physics/trim.js: риска оптимума шкота и мигание того, что пора тронуть (каналы игрока)
   // highlight — контрол, который подсвечивает шаг урока: 'sheet' | 'telegraph' | 'crew' | 'reef' | 'board' | 'rudder'
   const update = (boat, assist, advice, highlight = null) => {
@@ -115,7 +116,9 @@ export function createTouchControls(input) {
       sheetUp.textContent = tg ? 'быстрее' : 'выбрать';
       sheetDown.textContent = tg ? 'тише' : 'травить';
     }
-    sheetSlider.lock(tg && assist.locked);
+    const frozen = tg && (assist.tgMin === assist.tgMax || (assist.locked && assist.telegraph >= assist.tgMax));
+    sheetSlider.lock(frozen);
+    sheetEl.classList.toggle('limited', tg && assist.locked && !frozen);
     const rud = Math.round(boat.rudder / boat.cfg.rudderMax * 200) / 2;
     if (rud !== lastRud) {
       lastRud = rud;
