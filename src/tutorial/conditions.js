@@ -3,6 +3,8 @@
 // ctx = { boat, wind, mark(id) → { x, z } | null, advice (src/physics/trim.js) | null, assist | null }.
 // «Защёлкивающиеся» условия (дойти, обогнуть, сделать повороты) после выполнения остаются done;
 // мгновенные (курс, крен, скорость) — только пока выполняются: их держат через hold().
+// В квестах (src/tutorial/quests.js) условия — данные: { имя: [аргументы] }, собирает их build().
+// Формат и справочник всех условий — docs/quest-conditions.md.
 import { DEG } from '../config.js';
 import { pointOfSail } from '../physics/trim.js';
 
@@ -176,4 +178,27 @@ export function touched(id) {
     },
     reset() { seen = null; },
   };
+}
+
+// --- условия как данные ---
+// spec — объект с одним ключом: имя фабрики → массив аргументов (один аргумент можно без массива).
+// { reach: ['sk-s', 10] }, { tacks: 1 }, { hold: [{ pointOfSailIs: 'beam' }, 10] }
+const FACTORIES = {
+  reach, gate, round, pointOfSailIs, hold, tacks, gybes, reefed, stopNear, heelBelow, speedAbove, speedBelow,
+  boardBelow, boardAbove, telegraphIs, trimmed, all, any, seq, touched,
+};
+// какие аргументы — сами условия (собираются рекурсивно): индексы или 'all'
+const NESTED = { hold: [0], all: 'all', any: 'all', seq: 'all' };
+
+// собрать условие из данных; path — где оно лежит (для сообщения об ошибке)
+export function build(spec, path = 'условие') {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error(`${path}: ожидается объект { имя: [аргументы] }`);
+  const keys = Object.keys(spec);
+  if (keys.length !== 1) throw new Error(`${path}: в условии должен быть ровно один ключ, а не ${keys.length} (${keys.join(', ')})`);
+  const name = keys[0], factory = FACTORIES[name];
+  if (!factory) throw new Error(`${path}: неизвестное условие '${name}'`);
+  const raw = spec[name], args = Array.isArray(raw) ? raw : [raw];
+  const nested = NESTED[name];
+  const built = args.map((a, i) => (nested === 'all' || nested?.includes(i) ? build(a, `${path}.${name}[${i}]`) : a));
+  return factory(...built);
 }

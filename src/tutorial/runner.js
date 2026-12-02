@@ -1,13 +1,15 @@
 // Ход обучающего квеста: шаги, условия, время, штрафы. Без three и DOM: тестируется в jsc.
 // Квест (src/tutorial/quests.js): { id, kind: 'lesson'|'mission', ru: { title, intro }, setup?, zone?, steps, dialogs? }.
-// Шаг: { ru: { task, say }, manual?, highlight?, assist?, check: () => условие, penalty?: () => условие }.
-// check и penalty — фабрики: на каждом старте шага условия создаются заново.
+// Шаг: { ru: { task, say }, manual?, highlight?, assist?, check: условие, penalty?: условие }.
+// check и penalty — данные ({ reach: ['sk-s', 10] }, docs/quest-conditions.md): на каждом старте шага
+// условия заново собирает build() из src/tutorial/conditions.js.
 // Диалог: { on, file } — on: 'start' (старт квеста) | { step: N } (начался шаг N — пройден чекпоинт N−1);
 // file — HTML-фрагмент в src/tutorial/dialogs/. Раннер выпускает событие { type: 'dialog', dialog }, окно — UI.
 //
 // Состояния: idle — нет квеста; approach — миссия выбрана, плывём к зоне старта; ready — в зоне, ждём «Начать»;
 // active — идёт; failed — урок сорван (переворот), можно повторить шаг; done — пройден.
 // Перенос лодки, ветер урока и маску ассистента делает вызывающий (main.js) по событиям и view.
+import { build } from './conditions.js';
 
 export const PENALTY_SEC = 10; // штраф за касание знака в зачётном времени
 
@@ -33,8 +35,8 @@ export function createQuestRunner(quests) {
 
   const beginStep = (boat, retry = false) => {
     const s = quest.steps[i];
-    cond = s.check();
-    pen = s.penalty ? s.penalty() : null;
+    cond = build(s.check, `${quest.id}.steps[${i}].check`);
+    pen = s.penalty ? build(s.penalty, `${quest.id}.steps[${i}].penalty`) : null;
     checkpoint = { x: boat.x, z: boat.z, psi: boat.psi };
     last = null;
     emit('step', retry ? { retry } : {});

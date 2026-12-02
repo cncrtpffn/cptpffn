@@ -12,7 +12,7 @@ import { createProgress, PROGRESS_KEY } from '../tutorial/progress.js';
 import * as C from '../tutorial/conditions.js';
 import { createQuestBot } from './quest-bot.js';
 import { DEG } from '../config.js';
-import { LESSONS, MISSIONS } from '../tutorial/quests.js';
+import { LESSONS, MISSIONS, QUESTS } from '../tutorial/quests.js';
 import { DEMO } from '../maps/demo.js';
 export { simulate };
 
@@ -79,12 +79,12 @@ const MARKS = {
 const LESSON = {
   id: 'test', kind: 'lesson', ru: { title: 'Тест' },
   steps: [
-    { ru: { task: 'К знаку A' }, check: () => C.reach('A') },
-    { ru: { task: '10 с галфвиндом' }, bot: { twa: 90 }, check: () => C.hold(C.pointOfSailIs('beam'), 10) },
-    { ru: { task: 'Ворота' }, check: () => C.gate('G1', 'G2'), penalty: () => C.touched() },
-    { ru: { task: 'Обогнуть B левым бортом' }, check: () => C.round('B', 'port') },
-    { ru: { task: 'Два поворота оверштаг' }, bot: { tacks: true }, check: () => C.tacks(2) },
-    { ru: { task: 'Стоп у C' }, bot: { stop: true }, check: () => C.stopNear('C') },
+    { ru: { task: 'К знаку A' }, check: { reach: 'A' } },
+    { ru: { task: '10 с галфвиндом' }, bot: { twa: 90 }, check: { hold: [{ pointOfSailIs: 'beam' }, 10] } },
+    { ru: { task: 'Ворота' }, check: { gate: ['G1', 'G2'] }, penalty: { touched: [] } },
+    { ru: { task: 'Обогнуть B левым бортом' }, check: { round: ['B', 'port'] } },
+    { ru: { task: 'Два поворота оверштаг' }, bot: { tacks: true }, check: { tacks: 2 } },
+    { ru: { task: 'Стоп у C' }, bot: { stop: true }, check: { stopNear: 'C' } },
   ],
 };
 out('=== Синтетический урок ботом (ветер 7 м/с с севера, ассистент) ===');
@@ -147,6 +147,34 @@ for (const q of MISSIONS) {
   out(`${times.some((t) => !/ с$/.test(t)) ? 'FAIL' : 'ok  '} ${q.id.padEnd(10)} ${times.join(' | ')}`);
 }
 
+// квесты — чистые данные (условия { имя: [аргументы] }, docs/quest-conditions.md): их прочтёт любой движок
+out('\n=== Квесты — чистые данные ===');
+{
+  const bad = [];
+  const walk = (v, path) => {
+    if (typeof v === 'function' || v === undefined || (typeof v === 'number' && !Number.isFinite(v))) bad.push(path);
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === 'object') {
+      if (Object.getPrototypeOf(v) !== Object.prototype) bad.push(path);
+      else for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+    }
+  };
+  QUESTS.forEach((q) => walk(q, q.id));
+  check(!bad.length, `без функций, undefined и NaN: ${bad.length ? bad.join(', ') : 'да'}`);
+  const errs = [];
+  for (const q of QUESTS) q.steps.forEach((st, i) => {
+    for (const k of ['check', 'penalty']) if (st[k] !== undefined) try { C.build(st[k], `${q.id}.steps[${i}].${k}`); } catch (e) { errs.push(e.message); }
+  });
+  check(!errs.length, `все условия собираются: ${errs.length ? errs.join('; ') : 'да'}`);
+  const throws = (spec) => { try { C.build(spec); return false; } catch { return true; } };
+  check(throws({ reahc: ['A'] }) && throws({ reach: 'A', gate: ['A', 'B'] }) && throws({ hold: ['beam', 10] }) && throws(null),
+    'опечатка, два ключа, не объект на месте условия — ошибка');
+  // JSON-копия урока проходится так же, как оригинал
+  const q = LESSONS[0], s = q.setup, run = (qq) => simulate(qq, { marks: DEMO_MARKS, start: { x: s.x, z: s.z, hdg: s.hdg }, wind: s.wind });
+  const a = run(q).runner.result, b = run(JSON.parse(JSON.stringify(q))).runner.result;
+  check(a && b && a.time === b.time && a.penalties === b.penalties, `JSON-копия «${q.id}»: ${b ? b.time.toFixed(1) : '—'} с, как оригинал`);
+}
+
 // ссылки «Подробнее» — на существующие разделы учебника (jsc: read() читает файл от корня проекта)
 if (typeof read === 'function') {
   const html = read('manual.html');
@@ -162,7 +190,7 @@ out('\n=== Брифинги: события dialog ===');
 {
   const D = { id: 'dlg', kind: 'lesson', ru: { title: 'Диалоги' },
     dialogs: [{ on: 'start', file: 'a.html' }, { on: { step: 1 }, file: 'b.html' }],
-    steps: [{ ru: { task: '1' }, check: () => C.reach('A') }, { ru: { task: '2' }, check: () => C.reach('C') }] };
+    steps: [{ ru: { task: '1' }, check: { reach: 'A' } }, { ru: { task: '2' }, check: { reach: 'C' } }] };
   const rr = createQuestRunner([D]), b = new Boat();
   b.reset(0, 0, 0);
   const ctx = { boat: b, wind: new Wind({ speed: 7, dirDeg: 0, gusts: false }), mark: (id) => MARKS[id], advice: null, assist: null };
