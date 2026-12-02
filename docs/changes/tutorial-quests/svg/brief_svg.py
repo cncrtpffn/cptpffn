@@ -132,7 +132,33 @@ def sheet_trim():
     b.append(text(300, 252, 'травите до полоскания — и чуть выберите', 'middle', 'soft'))
     return svg(W, H, 'Галфвинд: парус полощет, настроен, перетянут', b)
 
-SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim}
+# --- урок 7: вид с кормы, как схема #heel учебника. Ветер слева: слева наветренный борт ---
+def stern_boat(cx, wl, heel, mast_h, crew_hike=True, scale=0.62):
+    # корпус, шверт, мачта и парус в координатах схемы учебника (центр 240, ватерлиния 250), с креном heel° (вправо — под ветер)
+    g = [f'<g transform="translate({f(cx)},{f(wl)}) scale({scale}) rotate({heel}) translate(-240,-250)">',
+         '<path d="M160,228 L320,228 Q322,280 240,286 Q158,280 160,228 Z" class="hull"/>',
+         '<path d="M234,284 L246,284 L244,360 L236,360 Z" class="board"/>',
+         f'<line x1="240" y1="228" x2="240" y2="{228 - mast_h}" class="spar"/>',
+         f'<path d="M238,210 L238,{228 - mast_h + 10} Q{238 + mast_h * 0.16},{f(228 - mast_h * 0.48)} 238,210 Z" class="sail"/>']
+    if crew_hike: g.append('<circle cx="148" cy="210" r="11" class="crew"/><path d="M160,228 L150,216" class="crew-line"/>')
+    g.append('</g>')
+    return ''.join(g)
+
+def balance_heel():
+    W, H = 600, 330
+    b = [f'<rect x="0" y="200" width="{W}" height="130" class="sea"/>']
+    b.append(line(20, 70, 90, 70, 'wind') + text(20, 58, 'ветер', cls='w'))
+    # слева — полный парус, крен большой; справа — риф, крен меньше
+    b.append(stern_boat(160, 200, 24, 208))
+    b.append(stern_boat(440, 200, 11, 150))
+    b.append(text(160, 300, 'полный парус: сильный крен', 'middle', 'b'))
+    b.append(text(160, 318, 'рулевой — на наветренном борту', 'middle', 'soft'))
+    b.append(text(440, 300, 'риф: парус меньше, крен меньше', 'middle', 'b'))
+    b.append(text(440, 318, 'в порыв ещё и травим шкот', 'middle', 'soft'))
+    b.append(text(W - 10, 20, 'вид с кормы', 'end', 'soft'))
+    return svg(W, H, 'Вид с кормы: с полным парусом лодка кренится сильно, с рифом — меньше; рулевой на наветренном борту', b)
+
+SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim, 'balance-heel': balance_heel}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or SCHEMES:
