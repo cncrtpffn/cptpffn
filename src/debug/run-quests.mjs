@@ -25,7 +25,7 @@ const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fai
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
 //   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) }
-// setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs; у шага — assist, telegraph, wind;
+// setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs, crew; у шага — assist, telegraph, wind;
 // variant — id режима из quest.variants (по умолчанию первый): его маска ассистента вместо setup.assist
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true, variant = null } = {}) {
   const wind = new Wind({ speed: w.speed, dirDeg: w.dirDeg ?? 0, gusts: !!w.gusts, gustStrength: w.gustStrength ?? 0.3, shiftDeg: w.shiftDeg ?? (w.gusts ? 12 : 0) });
@@ -34,6 +34,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
   boat.u = quest.setup?.speed ?? 0;
   if (quest.setup?.board !== undefined) boat.board = quest.setup.board;
   if (quest.setup?.reefs) boat.sail.setReef(quest.setup.reefs);
+  if (quest.setup?.crew) boat.crewPos = quest.setup.crew;
   const v = quest.variants ? quest.variants.find((x) => x.id === variant) ?? quest.variants[0] : null;
   const mask = v ? v.assist : quest.setup?.assist;
   const assist = createAssist();

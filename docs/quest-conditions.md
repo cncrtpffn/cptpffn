@@ -49,6 +49,7 @@
 ```js
 setup: { x, z, hdg, world, wind, reefs?, board?, assist,
   speed?,               // ход вперёд на старте, м/с; < 0 — задний (лодку пятит)
+  crew?,                // место рулевого на старте: boat.crewPos (±1 банка, ±2 откренка, + — правый борт); без поля — наветренный борт
   telegraph?,           // { start = 2, min = 0, max = 2 }: стартовый ход и пределы; min = max — ход зафиксирован
   compass? }            // слои компаса на урок; компас на время урока включён, после — как было у игрока
 setup.world: { map, timeOfDay?, clouds?, sea? }  // карта урока (src/maps/index.js) и мир; без поля — как в start.json

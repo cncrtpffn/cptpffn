@@ -439,10 +439,12 @@ const quests = optional('quests', 'обучение', () => {
   };
   // слои-подсказки компаса урока (ключи COMPASS_LAYERS); компас на время урока включён
   const applyCompass = (layers) => { if (layers) compassCtl?.apply({ enabled: true, layers }); };
-  // перенос лодки: позиция и курс, рифы и шверт, ход вперёд speed (м/с, < 0 — задний); сброс следов и камера сразу к лодке
-  const teleport = (x, z, psi, reefs, board, speed = 0) => {
+  // перенос лодки: позиция и курс, рифы и шверт, ход вперёд speed (м/с, < 0 — задний), место рулевого crew
+  // (boat.crewPos: ±1 банка, ±2 откренка, + — правый борт); сброс следов и камера сразу к лодке
+  const teleport = (x, z, psi, reefs, board, speed = 0, crew = 0) => {
     boat.reset(x, z, psi);
     boat.u = speed;
+    boat.crewPos = crew; // 0 — лодка сама сядет на наветренный борт
     boat.sail.setReef(reefs);
     boat.board = board;
     wake.reset(); bowWave.reset(); advisor.reset(); assist.reset();
@@ -483,7 +485,7 @@ const quests = optional('quests', 'обучение', () => {
       ui.hideDialog();
       document.body.classList.remove('quest-failed');
       const s = quest.setup;
-      teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1, s.speed ?? 0);
+      teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1, s.speed ?? 0, s.crew ?? 0);
       variant = quest.variants?.[0] ?? null;
       countdown = 0; early = false;
       applyMask(variant?.assist ?? s.assist);
