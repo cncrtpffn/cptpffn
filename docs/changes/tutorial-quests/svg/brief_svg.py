@@ -51,13 +51,24 @@ def boat(x, y, hdg, boom=None, scale=1.4, crew=None, luff=False, reef=False):
     s = [f'<g transform="translate({f(x)},{f(y)}) rotate({f(hdg)}) scale({scale})">', f'<path d="{HULL}" class="hull"/>']
     if crew: s.append(f'<circle cx="{7 * crew}" cy="8" r="2.6" class="crew"/>')
     L = 24 if reef else 30
-    if luff:
+    if luff and boom is not None:
+        # полощет при потравленном гике: парус волной вдоль гика (пунктир, как sail-luff учебника)
+        bb = math.radians(boom)
+        ex, ey = L * math.sin(bb), -14 + L * math.cos(bb)
+        nx, ny = math.cos(bb), -math.sin(bb)
+        pts = ['M0,-14']
+        for k in range(1, 7):
+            t = k / 6
+            o = 0 if k == 6 else 5 * (1 if k % 2 else -1)
+            pts.append(f'L{f(ex * t + nx * o)},{f(-14 + (ey + 14) * t + ny * o)}')
+        s.append(f'<path d="{" ".join(pts)}" class="sail-luff" stroke-linejoin="round"/><line x1="0" y1="-14" x2="{f(ex)}" y2="{f(ey)}" class="spar thin"/>')
+    elif luff:
         s.append('<path d="M0,-14 Q-4,-6.5 0,1 T0,16" class="sail-luff"/><line x1="0" y1="-14" x2="0" y2="16" class="spar thin"/>')
     else:
         b = math.radians(boom)
         ex, ey = L * math.sin(b), -14 + L * math.cos(b)
         mx, my = ex / 2, (-14 + ey) / 2
-        k = 0.17 * L * (1 if boom >= 0 else -1)  # пузо паруса — под ветер, наружу от ДП
+        k = 0.2 * L * (1 if boom >= 0 else -1)  # пузо паруса — под ветер, наружу от ДП
         nx, ny = math.cos(b), -math.sin(b)
         s.append(f'<path d="M0,-14 Q{f(mx + nx * k)},{f(my + ny * k)} {f(ex)},{f(ey)}" class="sail-top"/>'
                  f'<line x1="0" y1="-14" x2="{f(ex)}" y2="{f(ey)}" class="spar thin"/>')
@@ -107,7 +118,21 @@ def gybe_triangle():
     b.append(text(W - 10, H - 8, 'знаки оставляем слева', 'end', 'soft'))
     return svg(W, H, 'Треугольник: лавировка к верхнему знаку, бакштагом правого галса к боковому, фордевинд, бакштагом левого галса к нижнему', b)
 
-SCHEMES = {'gybe-triangle': gybe_triangle}
+# --- урок 6: настройка шкота на галфвинде. Ветер сверху, лодки идут вправо ---
+def sheet_trim():
+    W, H = 600, 260
+    b = [wind(40, 12)]
+    cols = [(110, 88, True, 'полощет', 'выберите шкот', ''), (300, 45, False, 'настроен', 'чуть выбран от полоскания', 'b'),
+            (490, 12, False, 'перетянут', 'кренится и тормозит', '')]
+    for x, boom, luff, title, sub, cls in cols:
+        y = 120
+        b.append(boat(x, y, 90, boom=boom, luff=luff, scale=1.8))
+        b.append(text(x, 212, title, 'middle', 'b f' if title != 'настроен' else 'b'))
+        b.append(text(x, 230, sub, 'middle', 'soft'))
+    b.append(text(300, 252, 'травите до полоскания — и чуть выберите', 'middle', 'soft'))
+    return svg(W, H, 'Галфвинд: парус полощет, настроен, перетянут', b)
+
+SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or SCHEMES:
