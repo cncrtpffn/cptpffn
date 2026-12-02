@@ -24,7 +24,7 @@ const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fai
 
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
-//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) }
+//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) | board: 0…1 (ручной шверт — это положение) }
 // setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs, crew; у шага — assist, telegraph, wind;
 // variant — id режима из quest.variants (по умолчанию первый): его маска ассистента вместо setup.assist
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true, variant = null } = {}) {
@@ -38,7 +38,8 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
   const v = quest.variants ? quest.variants.find((x) => x.id === variant) ?? quest.variants[0] : null;
   const mask = v ? v.assist : quest.setup?.assist;
   const assist = createAssist();
-  assist.setChannels((mask === false ? {} : mask) ?? assistMask ?? {});
+  // false — всё у игрока (в игре ассистент просто выключен); setChannels сам недостающие каналы отдаёт ассистенту
+  assist.setChannels((mask === false ? { sheet: false, board: false, crew: false, reef: false } : mask) ?? assistMask ?? {});
   const tele = (tg = {}) => { if (tg.start !== undefined) assist.telegraph = tg.start; assist.setRange(tg.min ?? 0, tg.max ?? 2); };
   tele(quest.setup?.telegraph);
   const advisor = createTrimAdvisor();
@@ -78,7 +79,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
     const base = { rudderAngle: bot.rudder(boat, psi) };
     if (!assist.channels.sheet && advice) base.sheetAngle = hint.sheet !== undefined ? hint.sheet * DEG : hint.stop && target && target.dist < 30 ? boat.cfg.sheetMax : advice.sheet;
     if (!assist.channels.crew && advice) base.crewPos = advice.crewPos;
-    if (!assist.channels.board && advice) base.board = Math.max(-1, Math.min(1, (advice.board - boat.board) / 0.05));
+    if (!assist.channels.board && advice) base.board = Math.max(-1, Math.min(1, ((hint.board ?? advice.board) - boat.board) / 0.05));
     if (!assist.channels.reef && advice && advice.reef !== boat.sail.reefTarget) boat.sail.setReef(advice.reef);
     wind.update(dt); waves.update(dt);
     boat.step(dt, assist.controls(dt, boat, wind, base), wind, waves, null, useObs ? obs : null);
