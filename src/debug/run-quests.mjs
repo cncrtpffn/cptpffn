@@ -24,7 +24,8 @@ const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fai
 
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts, shiftDeg? }.
 // Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
-//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) | board: 0…1 (ручной шверт — это положение) }
+//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) | sheet: ° (ручной шкот — этот угол гика) | board: 0…1 (ручной шверт — это положение) |
+//   start: true (старт по отсчёту: пока идёт отсчёт — галфвиндом вдоль линии, потом к воротам) }
 // setup квеста: assist, telegraph { start, min, max }, speed (м/с), board, reefs, crew; у шага — assist, telegraph, wind;
 // variant — id режима из quest.variants (по умолчанию первый): его маска ассистента вместо setup.assist
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true, variant = null } = {}) {
@@ -63,6 +64,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
       if ((tackTimer -= dt) <= 0) { tackSide = -tackSide; tackTimer = 14; }
       bot.force(tackSide * (hint.zigzag ?? 45) * DEG);
     } else if (hint.twa !== undefined) bot.force(hint.twa * DEG);
+    else if (hint.start && target?.countdown > 0) bot.force(Math.sign(boat.aw.twa || 1) * 90 * DEG); // отсчёт: галфвиндом вдоль линии
     else bot.force(null);
     if (runner.stepIndex !== stepNo) {
       stepNo = runner.stepIndex;
