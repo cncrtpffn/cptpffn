@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" width="600" height="330" role="img" aria-label="Бейдевинд: со швертом поднятым лодку сносит боком мимо буя, с опущенным — идёт на буй"><style>
+text { font-family: Nunito, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; font-weight: 700; fill: #2c3440; }
+.soft { fill: #5c6675; font-weight: 600; font-size: 13px; }
+.b { font-weight: 800; }
+.w { fill: #e08a1e; font-weight: 800; }
+.num { fill: #e9553b; font-weight: 800; }
+.f { fill: #e9553b; font-weight: 800; }
+.sea { fill: #7cc3e6; opacity: 0.35; }
+.hull { fill: #f4ead6; stroke: #2c3440; stroke-width: 1.5; }
+.sail { fill: #fffaf0; stroke: #2c3440; stroke-width: 1.2; }
+.sail-top { fill: none; stroke: #2c3440; stroke-width: 1.6; }
+.sail-luff { fill: none; stroke: #2c3440; stroke-width: 1.4; stroke-dasharray: 3 2; }
+.spar { stroke: #a8743f; stroke-width: 5; stroke-linecap: round; }
+.spar.thin { stroke-width: 2.2; }
+.mast { fill: #a8743f; stroke: #2c3440; stroke-width: 0.8; }
+.board { fill: #a8743f; stroke: #2c3440; stroke-width: 1.2; }
+.crew { fill: #e9553b; }
+.crew-line { stroke: #e9553b; stroke-width: 4; stroke-linecap: round; }
+.rope { stroke: #5c6675; stroke-width: 1.2; fill: none; }
+.lead { stroke: #5c6675; stroke-width: 1; }
+.dp { stroke: #5c6675; stroke-width: 1; stroke-dasharray: 2 4; }
+.track { fill: none; stroke: #5c6675; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.route { fill: none; stroke: #2f7fd1; stroke-width: 2; stroke-dasharray: 7 5; }
+.wind { stroke: #e08a1e; stroke-width: 3; stroke-linecap: round; marker-end: url(#ah-wind); }
+.force { stroke: #e9553b; stroke-width: 3.5; stroke-linecap: round; marker-end: url(#ah-force); }
+.line { stroke: #5c6675; stroke-width: 2.5; stroke-linecap: round; marker-end: url(#ah-soft); }
+.turn { fill: none; stroke: #e9553b; stroke-width: 2.5; marker-end: url(#ah-accent); }
+.zone-dead { fill: #e9553b; opacity: 0.22; }
+.mark { fill: #ffc93c; stroke: #7a5a00; stroke-width: 1.5; }
+.ring { fill: none; stroke: rgba(80,60,30,0.18); stroke-width: 1.5; }
+.gate { stroke: #5c6675; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.mk-wind { fill: #e08a1e; } .mk-force { fill: #e9553b; } .mk-soft { fill: #5c6675; } .mk-accent { fill: #e9553b; }
+</style><defs><marker id="ah-wind" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-wind"/></marker><marker id="ah-force" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-force"/></marker><marker id="ah-soft" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-soft"/></marker><marker id="ah-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mk-accent"/></marker></defs><line x1="300" y1="10" x2="300" y2="46" class="wind"/><text x="310" y="26" text-anchor="start" class="w">ветер</text><line x1="80" y1="270" x2="228.5" y2="121.5" class="dp"/><circle cx="228.5" cy="121.5" r="7" class="mark"/><path d="M80,270 L245.7,199.7" class="route"/><g transform="translate(90,260) rotate(45) scale(1.3)"><path d="M0,-20 C6,-17 9,-8 9,2 C9,10 8,16 7.5,20 L-7.5,20 C-8,16 -9,10 -9,2 C-9,-8 -6,-17 0,-20 Z" class="hull"/><circle cx="-7" cy="8" r="2.6" class="crew"/><path d="M0,-14 Q9.5,-0.9 7.3,15.1" class="sail-top"/><line x1="0" y1="-14" x2="7.3" y2="15.1" class="spar thin"/><circle cx="0" cy="-14" r="2.2" class="mast"/></g><text x="150" y="300" text-anchor="middle" class="b f">шверт поднят — сносит</text><text x="150" y="318" text-anchor="middle" class="soft">нос на буй, а лодка ползёт боком</text><text x="251.7" y="217.7" text-anchor="start" class="soft">путь</text><line x1="350" y1="270" x2="498.5" y2="121.5" class="dp"/><circle cx="498.5" cy="121.5" r="7" class="mark"/><path d="M350,270 L483.8,149.6" class="route"/><g transform="translate(360,260) rotate(45) scale(1.3)"><path d="M0,-20 C6,-17 9,-8 9,2 C9,10 8,16 7.5,20 L-7.5,20 C-8,16 -9,10 -9,2 C-9,-8 -6,-17 0,-20 Z" class="hull"/><circle cx="-7" cy="8" r="2.6" class="crew"/><path d="M0,-14 Q9.5,-0.9 7.3,15.1" class="sail-top"/><line x1="0" y1="-14" x2="7.3" y2="15.1" class="spar thin"/><circle cx="0" cy="-14" r="2.2" class="mast"/></g><text x="420" y="300" text-anchor="middle" class="b">шверт опущен</text><text x="420" y="318" text-anchor="middle" class="soft">идёт туда, куда смотрит нос</text><text x="590" y="20" text-anchor="end" class="soft">вид сверху</text></svg>

@@ -583,3 +583,13 @@
 - Новое поле `setup.crew` (место рулевого на старте; `main.js` → `teleport`, прогон, справочник).
 - Бриф `balance-start.html`, схема `img/balance-heel.svg` (вид с кормы, полный парус / риф).
 - `run-quests.mjs`: `balance` 115 с, уход x 40…213, z −15…69.
+
+## Урок 8 `board` «Шверт» (2026-12-02)
+По [lesson-8-draft.md](lesson-8-draft.md). Расхождение с общим планом: шага «галфвинд — шверт наполовину» нет
+(советчик и замеры: на галфвинде шверт опущен полностью).
+- `quests.js`: `BOARD_MARKS` (`d-up`), новый урок `board` из 6 шагов (снос с поднятым швертом → опустить → бакштаг →
+  поднять → бейдевинд, шверт вниз → лавировка к бую), всё у игрока, слой компаса `drift`. Урок `reef` удалён:
+  курс теперь helm, courses, speed, tack, gybe, sheet, balance, board, exam.
+- Бриф `board-start.html`, схема `img/board-drift.svg`.
+- `run-quests.mjs`: подсказка бота `board`; исправлена маска `assist: false` в `simulate` (раньше бот шёл с матросом).
+  `board` 124 с, уход x 37…179, z −28…59.

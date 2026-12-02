@@ -158,7 +158,28 @@ def balance_heel():
     b.append(text(W - 10, 20, 'вид с кормы', 'end', 'soft'))
     return svg(W, H, 'Вид с кормы: с полным парусом лодка кренится сильно, с рифом — меньше; рулевой на наветренном борту', b)
 
-SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim, 'balance-heel': balance_heel}
+# --- урок 8: снос со швертом поднятым и опущенным. Ветер сверху, обе лодки бейдевиндом левого галса, нос на буй ---
+def board_drift():
+    W, H = 600, 330
+    b = [wind(300, 10)]
+    hd = 45
+    def pt(x, y, ang, d): return x + d * math.sin(math.radians(ang)), y - d * math.cos(math.radians(ang))
+    for x0, drift, title, sub in [(80, 22, 'шверт поднят — сносит', 'нос на буй, а лодка ползёт боком'),
+                                  (350, 3, 'шверт опущен', 'идёт туда, куда смотрит нос')]:
+        y0 = 270
+        bx, by = pt(x0, y0, hd, 210)
+        b.append(line(x0, y0, bx, by, 'dp'))
+        b.append(mark(bx, by))
+        tx, ty = pt(x0, y0, hd + drift, 180)
+        b.append(f'<path d="M{f(x0)},{f(y0)} L{f(tx)},{f(ty)}" class="route"/>')
+        b.append(boat(x0 + 10, y0 - 10, hd, boom=14, scale=1.3, crew=-1))
+        b.append(text(x0 + 70, 300, title, 'middle', 'b f' if drift > 10 else 'b'))
+        b.append(text(x0 + 70, 318, sub, 'middle', 'soft'))
+        if drift > 10: b.append(text(tx + 6, ty + 18, 'путь', 'start', 'soft'))
+    b.append(text(W - 10, 20, 'вид сверху', 'end', 'soft'))
+    return svg(W, H, 'Бейдевинд: со швертом поднятым лодку сносит боком мимо буя, с опущенным — идёт на буй', b)
+
+SCHEMES = {'gybe-triangle': gybe_triangle, 'sheet-trim': sheet_trim, 'balance-heel': balance_heel, 'board-drift': board_drift}
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or SCHEMES:

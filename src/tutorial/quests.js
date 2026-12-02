@@ -51,6 +51,10 @@ const TACK_MARKS = [
 const BAL_MARKS = [
   { id: 'b-up', kind: 'race', x: 220, z: 30 },
 ];
+// буй урока 8 «Шверт» (старт (40, 40) бейдевиндом): d-up — к нему против ветра в конце урока
+const BOARD_MARKS = [
+  { id: 'd-up', kind: 'race', x: 180, z: 30 },
+];
 const TRI_MARKS = [
   { id: 'tri-l', kind: 'race', x: 40, z: 30 },
   { id: 'tri-w', kind: 'race', x: 190, z: 30 },
@@ -346,18 +350,44 @@ export const LESSONS = [
     ],
   },
   {
-    id: 'reef', kind: 'lesson',
-    marks: SCHOOL_MARKS,
+    id: 'board', kind: 'lesson',
+    marks: BOARD_MARKS,
     ru: {
-      title: 'Рифы',
-      intro: 'Свежий ветер с порывами, и всё управление ваше. Уменьшите парус, пока лодку не положило.',
+      title: 'Шверт',
+      intro: 'Ветер сносит лодку боком. Опустите шверт на острых курсах и поднимите, когда ветер сзади.',
+      outro: 'Теперь вы управляете всем сами: руль, шкот, крен, рифы и шверт. Осталось сдать экзамен.',
     },
-    setup: { x: 0, z: 60, hdg: 0, world: LESSON_WORLD, wind: { speed: 12, dirDeg: 90, gusts: true, gustStrength: 0.3 }, reefs: 0, board: 1, assist: false },
+    // всё у игрока. Старт — бейдевинд со швертом поднятым: снос ~22°, на слое drift стрелка уходит далеко от носа
+    setup: { x: 40, z: 40, hdg: 40, speed: 2, world: LESSON_WORLD, wind: { speed: 6, dirDeg: 90, gusts: false }, reefs: 0, board: 0,
+      assist: false, compass: ['points', 'drift'] },
+    dialogs: [{ on: 'start', file: 'board-start.html' }],
     steps: [
-      { ru: { task: 'Возьмите риф', say: 'R (на таче — «+» у рифов). Пока риф берётся, потравите шкот, чтобы не лечь.' },
-        manual: '#heel', highlight: 'reef', bot: { twa: 90 }, check: { reefed: 1 } },
-      { ru: { task: 'Дойдите до северного знака', say: 'В порыв травите шкот, после — выбирайте. Крен держите откренкой.' },
-        manual: '#heel', check: { reach: ['sk-n', 12] } },
+      { ru: { task: 'Посмотрите на снос',
+          say: 'Шверт поднят. Нос смотрит в одну сторону, а светлая стрелка у компаса — в другую: лодку тащит боком. Держите бейдевинд и смотрите.' },
+        manual: '#foils', bot: { twa: 50, board: 0 }, check: { hold: [{ all: [{ pointOfSailIs: 'beat' }, { leewayAbove: 10 }] }, 4] },
+        stuck: { after: 20, ru: { say: 'Держите острый курс — зелёный сектор «бейдевинд». Шверт пока не трогайте.' } } },
+      { ru: { task: 'Опустите шверт',
+          say: 'E — опустите шверт до конца. Смотрите на стрелку — снос почти исчез, лодка пошла быстрее.',
+          sayTouch: '▼ у шверта — опустите его до конца. Смотрите на стрелку — снос почти исчез, лодка пошла быстрее.' },
+        manual: '#foils', highlight: 'board', bot: { twa: 50 }, check: { hold: [{ all: [{ boardAbove: 0.9 }, { leewayBelow: 5 }] }, 3] },
+        stuck: { after: 20, ru: { say: 'Шверт — клавиша E (на таче ▼), держите до конца.' } } },
+      { ru: { task: 'Увалитесь в бакштаг',
+          say: 'Поверните нос от ветра — в бакштаг. Не забудьте потравить шкот.' },
+        manual: '#foils', bot: { twa: 140 }, check: { hold: [{ pointOfSailIs: 'broad' }, 3] },
+        stuck: { after: 25, ru: { say: 'Курс — фиолетовый сектор «бакштаг».' } } },
+      { ru: { task: 'Поднимите шверт',
+          say: 'Ветер сзади-сбоку — сносить почти некуда. Q — поднимите шверт: лодка пойдёт немного быстрее. Зелёная риска — где лучше.',
+          sayTouch: 'Ветер сзади-сбоку — сносить почти некуда. ▲ у шверта — поднимите его: лодка пойдёт немного быстрее. Зелёная риска — где лучше.' },
+        manual: '#foils', highlight: 'board', bot: { twa: 140 }, check: { hold: [{ all: [{ pointOfSailIs: 'broad' }, { boardBelow: 0.5 }] }, 4] },
+        stuck: { after: 20, ru: { say: 'Шверт — клавиша Q (на таче ▲).' } } },
+      { ru: { task: 'Приведитесь — шверт вниз',
+          say: 'Теперь обратно в бейдевинд. Острый курс — шверт до конца вниз, шкот выберите.' },
+        manual: '#foils', highlight: 'board', bot: { twa: 50 }, check: { hold: [{ all: [{ pointOfSailIs: 'beat' }, { boardAbove: 0.9 }] }, 4] },
+        stuck: { after: 25, ru: { say: 'Бейдевинд и шверт вниз (E, на таче ▼).' } } },
+      { ru: { task: 'Против ветра к бую',
+          say: 'Лавировкой к бую. Шкот, крен и шверт — всё ваше.' },
+        manual: '#upwind', check: { reach: ['d-up', 12] },
+        stuck: { after: 90, ru: { say: 'Поворачивайте, когда буй сбоку. Шверт опущен?' } } },
     ],
   },
   {
