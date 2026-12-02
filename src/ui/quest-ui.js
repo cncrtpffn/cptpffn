@@ -49,8 +49,9 @@ export function createQuestUi({ lessons, missions, progress, h }) {
     el.missions.innerHTML = missions.map((q) => {
       const done = progress.isDone(q.id), best = progress.best(q.id);
       let where = '';
-      if (boatPos && markPos) {
-        const m = markPos(q.zone.mark), dx = m.x - boatPos.x, dz = m.z - boatPos.z;
+      const m = boatPos && markPos ? markPos(q.zone.mark) : null; // в песочнице урока знаков миссий нет
+      if (m) {
+        const dx = m.x - boatPos.x, dz = m.z - boatPos.z;
         where = `<small class="q-where">До старта ${fmtDist(Math.hypot(dx, dz))}, на ${compass(Math.atan2(dx, -dz))}</small>`;
       }
       return `<li class="q-item ${done ? 'done' : ''}">

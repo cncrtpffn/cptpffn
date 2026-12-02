@@ -209,7 +209,21 @@ const DEMO_MARKS = { ...Object.fromEntries(DEMO.marks.map((m) => [m.id, m])), ..
 const lessonMarks = (q) => Object.fromEntries((q.marks ?? []).map((m) => [m.id, m]));
 const lessonWind = (q) => ({ ...q.setup.wind, shiftDeg: q.setup.wind.shiftDeg ?? 0 });
 out('\n=== Уроки курса (бот, ветер урока) ===');
-check(LESSONS.every((q) => MAPS[q.setup.world?.map] && q.marks?.length), 'у каждого урока карта из src/maps/index.js и свои знаки');
+check(LESSONS.every((q) => MAPS[q.setup.world?.map] && Array.isArray(q.marks)), 'у каждого урока карта из src/maps/index.js и список знаков');
+// id знаков в условиях шагов: первый аргумент мест (у gate — оба), вложенные условия — рекурсивно
+const MARK_ARGS = { reach: 1, facing: 1, looking: 1, stopNear: 1, touched: 1, round: 1, gate: 2 };
+const markIds = (spec) => {
+  if (!spec || typeof spec !== 'object') return [];
+  const [k, v] = Object.entries(spec)[0];
+  const args = Array.isArray(v) ? v : [v];
+  if (MARK_ARGS[k]) return args.slice(0, MARK_ARGS[k]).filter((a) => typeof a === 'string');
+  return args.flatMap((a) => (a && typeof a === 'object' && !Array.isArray(a) ? markIds(a) : []));
+};
+{
+  const missing = LESSONS.flatMap((q) => q.steps.flatMap((st) => [st.check, st.penalty].flatMap(markIds))
+    .filter((id) => !q.marks.some((m) => m.id === id)).map((id) => `${q.id}: ${id}`));
+  check(!missing.length, `знаки из условий есть в marks урока: ${missing.length ? missing.join(', ') : 'да'}`);
+}
 for (const q of LESSONS) {
   const s = q.setup;
   const r = simulate(q, { marks: lessonMarks(q), start: { x: s.x, z: s.z, hdg: s.hdg }, wind: lessonWind(q), maxTime: 900 });

@@ -199,6 +199,7 @@ kbd[data-key]:active { background: var(--bar); transform: translateY(1px); }
 
 .touch-only { display: none; }
 body.touch .touch-only { display: revert; }
+body.touch .desktop-only { display: none; }
 body.touch .kbd-only { display: none; }
 body.touch #hud-controls kbd { display: none; }
 
@@ -520,6 +521,9 @@ body.touch #quest-card .collapse-btn { top: 6px; right: 6px; width: 24px; height
 .brief-card { max-width: 640px; }
 .brief-body h2 { margin: 0 44px 8px 0; }
 .brief-body p { margin: 0 0 10px; font-size: 15px; }
+.brief-body h3 { margin: 12px 0 4px; font-size: 16px; }
+.brief-body ul, .brief-body ol { margin: 0 0 10px; padding-left: 22px; font-size: 15px; }
+.brief-body li { margin: 2px 0; }
 .brief-body img { display: block; max-width: 100%; height: auto; margin: 10px auto; border-radius: 12px; }
 .brief-body .muted { color: var(--ink-soft); }
 body.quest-failed #capsize { display: none; }
