@@ -258,7 +258,7 @@ const actions = {
     if (boat.capsized) return;
     if (!boat.rescue(shoreMap, obstacles)) { hud.toast('Не нашли глубину рядом', ''); return; }
     wake.reset(); bowWave.reset(); advisor.reset();
-    if (assistOn) { assist.reset(); assist.telegraph = 0; }
+    if (assistOn) { assist.reset(); assist.telegraph = assist.tgMin; }
     hud.toast('Лодку вывели на глубину');
   },
 };
@@ -357,11 +357,13 @@ optional('collapse', 'сворачивание панелей', () => {
 const obsById = new Map(buoyDefs.map((d) => [d.obs.id, d.obs]));
 const questMark = (id) => questMarks.get(id);
 const questMarkNow = (id) => obsById.get(id) ?? questMarks.get(id); // лёгкий знак мог отъехать
+let compassCtl = null; // компас у лодки для уроков: { state(), apply({ enabled, layers }) } — задаётся с компасом ниже
+const questView = { x: 0, z: 0, yaw: 0 }, camDir = new THREE.Vector3(); // взгляд камеры для условия looking
 const quests = optional('quests', 'обучение', () => {
   const runner = createQuestRunner(QUESTS);
   const progress = createProgress({ knownIds: QUESTS.map((q) => q.id), unlockAll: P.quests === 'all' });
   const marker = createQuestMarker(scene);
-  let saved = null;      // мир до урока: ветер и ассистент
+  let saved = null;      // мир до урока: ветер, ассистент, компас
   let introToast = null; // тост intro, отложенный до закрытия брифинга
   let menuPause = false;
   const lesson = () => runner.quest?.kind === 'lesson' && runner.state !== 'idle';
@@ -370,18 +372,27 @@ const quests = optional('quests', 'обучение', () => {
     const on = !!mask && Object.values(mask).some(Boolean);
     assist.setChannels(mask || {});
     setAssist(on, false);
-    if (on) assist.telegraph = 2;
   };
+  // ход урока: { start?, min?, max? } — стартовое значение телеграфа и пределы (min = max — ход зафиксирован)
+  const applyTelegraph = (tg = {}) => {
+    if (tg.start !== undefined) assist.telegraph = tg.start;
+    assist.setRange(tg.min ?? 0, tg.max ?? 2);
+  };
+  // слои-подсказки компаса урока (ключи COMPASS_LAYERS); компас на время урока включён
+  const applyCompass = (layers) => { if (layers) compassCtl?.apply({ enabled: true, layers }); };
   const restore = () => {
     if (!saved) return;
     Object.assign(wind, saved.wind);
     assist.setChannels(saved.mask);
     setAssist(saved.assistOn, false);
+    assist.setRange();
+    if (saved.compass) compassCtl?.apply(saved.compass);
     saved = null;
   };
-  // перенос лодки: позиция и курс, рифы и шверт; сброс следов и камера сразу к лодке
-  const teleport = (x, z, psi, reefs, board) => {
+  // перенос лодки: позиция и курс, рифы и шверт, ход вперёд speed (м/с, < 0 — задний); сброс следов и камера сразу к лодке
+  const teleport = (x, z, psi, reefs, board, speed = 0) => {
     boat.reset(x, z, psi);
+    boat.u = speed;
     boat.sail.setReef(reefs);
     boat.board = board;
     wake.reset(); bowWave.reset(); advisor.reset(); assist.reset();
@@ -409,11 +420,13 @@ const quests = optional('quests', 'обучение', () => {
       ui.hideDialog();
       document.body.classList.remove('quest-failed');
       if (quest.kind === 'mission') { q.abort(); runner.select(id); return; }
-      if (!saved) saved = { wind: { baseSpeed: wind.baseSpeed, baseDirDeg: wind.baseDirDeg, gusts: wind.gusts, gustStrength: wind.gustStrength }, assistOn, mask: { ...assist.channels } };
+      if (!saved) saved = { wind: { baseSpeed: wind.baseSpeed, baseDirDeg: wind.baseDirDeg, gusts: wind.gusts, gustStrength: wind.gustStrength }, assistOn, mask: { ...assist.channels }, compass: compassCtl?.state() };
       const s = quest.setup;
       Object.assign(wind, { baseSpeed: s.wind.speed, baseDirDeg: s.wind.dirDeg, gusts: !!s.wind.gusts, gustStrength: s.wind.gustStrength ?? 0.3 });
-      teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1);
+      teleport(s.x, s.z, s.hdg * DEG, s.reefs ?? 0, s.board ?? 1, s.speed ?? 0);
       applyMask(s.assist);
+      applyTelegraph({ start: 2, ...s.telegraph });
+      applyCompass(s.compass);
       ui.preloadBriefs(quest);
       runner.start(id, boat);
       progress.started(id);
@@ -441,7 +454,9 @@ const quests = optional('quests', 'обучение', () => {
     toggleMenu() { if (ui.menuOpen) ui.closeMenu(); else q.openMenu(); },
     // события кадра
     update(dt) {
-      for (const e of runner.update(dt, { boat, wind, mark: questMark, advice, assist: assistOn ? assist : null })) {
+      camera.getWorldDirection(camDir);
+      Object.assign(questView, { x: camera.position.x, z: camera.position.z, yaw: Math.atan2(camDir.x, -camDir.z) });
+      for (const e of runner.update(dt, { boat, wind, mark: questMark, advice, assist: assistOn ? assist : null, view: questView })) {
         const quest = runner.quest;
         if (!quest || e.quest !== quest.id) continue; // событие прерванного квеста
         if (e.type === 'dialog') {
@@ -451,8 +466,11 @@ const quests = optional('quests', 'обучение', () => {
         } else if (e.type === 'step' && quest.kind === 'lesson') {
           const st = quest.steps[e.step];
           if (st.assist) applyMask({ ...quest.setup.assist, ...st.assist });
+          if (st.telegraph) applyTelegraph(st.telegraph);
+          applyCompass(st.compass);
           if (e.step > 0 && !e.retry) hud.toast('Готово! ' + st.ru.task, 'info', 3000);
-        } else if (e.type === 'ready') hud.toast('Вы в зоне старта — нажмите «Начать»', 'info', 3500);
+        } else if (e.type === 'stuck') hud.toast(quest.steps[e.step].stuck.ru.say, 'info', 6000);
+        else if (e.type === 'ready') hud.toast('Вы в зоне старта — нажмите «Начать»', 'info', 3500);
         else if (e.type === 'penalty') hud.toast(`Задели знак: штраф ${10} с`, 'soft');
         else if (e.type === 'fail') { document.body.classList.add('quest-failed'); ui.showFail(quest); }
         else if (e.type === 'done') {
@@ -493,8 +511,16 @@ if (boatCompass) {
   try { layers = JSON.parse(localStorage.getItem(COMPASS_LAYERS_KEY)) || []; } catch { /* нет или испорчено */ }
   if ('compassLayers' in P) layers = P.compassLayers === 'all' ? Object.keys(COMPASS_LAYERS) : P.compassLayers.split(',');
   layers.forEach((k) => boatCompass.setLayer(k, true));
+  // уроки: включить компас и свои слои, после урока — вернуть как было (localStorage не трогаем)
+  compassCtl = {
+    state: () => ({ enabled: boatCompass.enabled, layers: Object.keys(boatCompass.layers).filter((k) => boatCompass.layers[k]) }),
+    apply({ enabled, layers: ls }) {
+      setCompass(enabled, false);
+      for (const k of Object.keys(COMPASS_LAYERS)) boatCompass.setLayer(k, ls.includes(k));
+    },
+  };
   createCompassMenu(btn, {
-    layers: boatCompass.layers,
+    layers: () => boatCompass.layers,
     onClick: () => input.trigger('compass'),
     onChange: (k, v) => {
       boatCompass.setLayer(k, v);

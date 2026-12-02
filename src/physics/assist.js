@@ -12,13 +12,15 @@ const HEEL_PANIC = 38 * DEG; // отдать шкот: угроза залива
 const REEF_DELAY = 4;        // с: условие должно держаться
 const HINT_TIME = 3;
 export const HINT_TURN = 'Развернитесь к ветру, чтобы уменьшить скорость';
+export const HINT_CAP = 'Ход в этом уроке задаёт инструктор';
 
 export function createAssist(cfg = BOAT) {
   const REEF_AT = cfg.reefTws.fast; // рифы по сглаженному ветру
   const out = { rudder: 0, rudderAngle: undefined, sheet: 0, sheetAngle: undefined, board: 0, crewPos: 0 };
-  let tws = -1, reefTimer = 0, groundTimer = 0, hintTimer = 0;
+  let tws = -1, reefTimer = 0, groundTimer = 0, hintTimer = 0, hintText = HINT_TURN;
   const a = {
     telegraph: 2,
+    tgMin: 0, tgMax: 2, // пределы телеграфа (уроки: setRange); reset() их не трогает
     hint: '',      // подсказка вместо статуса паруса; '' — нет
     limited: false, // ход не сбросить: курс слишком полный для выбранного телеграфа
     locked: false,  // полный курс: выбранный ход не держится или ниже не сбавить — телеграф не действует
@@ -30,12 +32,19 @@ export function createAssist(cfg = BOAT) {
       for (const k of Object.keys(a.channels)) a.channels[k] = m[k] ?? true;
     },
 
-    // ±1 — ход больше / меньше. Сбавить на полном курсе нельзя — подсказка
+    // пределы телеграфа: урок ограничивает ход (min = max — ход зафиксирован); текущее значение — в пределы
+    setRange(min = 0, max = 2) {
+      a.tgMin = min; a.tgMax = max;
+      a.telegraph = Math.max(min, Math.min(max, a.telegraph));
+    },
+
+    // ±1 — ход больше / меньше. За пределы урока и сбавить на полном курсе нельзя — подсказка
     request(d, boat) {
       if (!a.channels.sheet) return;
       const t = Math.max(0, Math.min(2, a.telegraph + d));
       if (t === a.telegraph) return;
-      if (d < 0 && !reachable(t, Math.abs(boat.aw.awa))) { hintTimer = HINT_TIME; return; }
+      if (t < a.tgMin || t > a.tgMax) { hintTimer = HINT_TIME; hintText = HINT_CAP; return; }
+      if (d < 0 && !reachable(t, Math.abs(boat.aw.awa))) { hintTimer = HINT_TIME; hintText = HINT_TURN; return; }
       a.telegraph = t;
     },
 
@@ -57,7 +66,7 @@ export function createAssist(cfg = BOAT) {
         out.sheet = Math.max(-1, Math.min(1, (sail.sheet - target) / (2 * DEG)));
         out.sheetAngle = undefined;
         a.limited = a.telegraph < 2 && !reachable(a.telegraph, absAwa);
-        a.locked = a.limited || (a.telegraph > 0 && !reachable(a.telegraph - 1, absAwa));
+        a.locked = a.limited || a.tgMin === a.tgMax || (a.telegraph > a.tgMin && !reachable(a.telegraph - 1, absAwa));
       } else {
         out.sheet = base.sheet || 0;
         out.sheetAngle = base.sheetAngle;
@@ -89,7 +98,7 @@ export function createAssist(cfg = BOAT) {
 
       hintTimer = Math.max(0, hintTimer - dt);
       // на полном курсе подсказка висит всё время, пока ход не сбавить
-      a.hint = hintTimer > 0 || a.locked ? HINT_TURN : '';
+      a.hint = hintTimer > 0 ? hintText : a.locked && a.tgMin < a.tgMax ? HINT_TURN : '';
       return out;
     },
   };

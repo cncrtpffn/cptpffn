@@ -3,6 +3,10 @@
 // знаки плана («вид@название»). Тексты — в ru: { … } (как в src/ui/glossary.js), задел на перевод.
 // setup урока: старт (x, z, hdg °), ветер (speed м/с, dirDeg — откуда дует, gusts), рифы, шверт,
 // assist — маска ассистента (src/physics/assist.js): true — канал ведёт ассистент, false — игрок.
+// Необязательные поля setup: speed — ход вперёд на старте, м/с (< 0 — задний); telegraph — { start, min, max }:
+// стартовый ход и пределы (min = max — зафиксирован); compass — слои компаса урока (ключи COMPASS_LAYERS).
+// У шага: telegraph, compass (на шаг), stuck: { after, ru: { say } }, ru.sayTouch; у урока ru.outro — итог.
+// Полный формат — docs/quest-conditions.md.
 // Ветер уроков с востока (90°): акватория вытянута по x, лавировка идёт вдоль неё.
 // bot — подсказки боту прогона (src/debug/run-quests.mjs), игре не нужны.
 // dialogs — окна-брифинги на паузе: { on: 'start' | { step: N }, file } — вёрстка в src/tutorial/dialogs/<file>.

@@ -4,7 +4,7 @@
 import { Boat } from '../physics/boat.js';
 import { Wind } from '../physics/wind.js';
 import { Waves } from '../physics/waves.js';
-import { createAssist } from '../physics/assist.js';
+import { createAssist, HINT_CAP } from '../physics/assist.js';
 import { createTrimAdvisor } from '../physics/trim.js';
 import { createObstacles } from '../physics/obstacles.js';
 import { createQuestRunner } from '../tutorial/runner.js';
@@ -22,13 +22,18 @@ let fails = 0;
 const check = (ok, msg) => { out(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
 
 // Прогон квеста ботом. marks — { id: { x, z, kind? } }; start — { x, z, hdg (°) }; wind — { speed, dirDeg, gusts }.
-// Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true }
+// Подсказки бота в шаге (только для прогона): bot: { twa (°, знак — галс) | tacks: true | zigzag: ° | stop: true |
+//   irons: true (нос прямо на ветер) | look: true (камера смотрит на цель шага) }
+// setup квеста: assist, telegraph { start, min, max }, speed (м/с); у шага — assist, telegraph
 function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = null, obstacles: useObs = true } = {}) {
   const wind = new Wind({ speed: w.speed, dirDeg: w.dirDeg ?? 0, gusts: !!w.gusts, gustStrength: w.gustStrength ?? 0.3, shiftDeg: w.gusts ? 12 : 0 });
   const waves = new Waves(); waves.configure(0, 0, w.speed);
   const boat = new Boat(); boat.reset(start.x, start.z, (start.hdg ?? 0) * DEG);
+  boat.u = quest.setup?.speed ?? 0;
   const assist = createAssist();
   assist.setChannels(quest.setup?.assist ?? assistMask ?? {});
+  const tele = (tg = {}) => { if (tg.start !== undefined) assist.telegraph = tg.start; assist.setRange(tg.min ?? 0, tg.max ?? 2); };
+  tele(quest.setup?.telegraph);
   const advisor = createTrimAdvisor();
   const obs = createObstacles();
   if (useObs) for (const [id, m] of Object.entries(marks)) if (m.kind !== 'point') obs.addCircle({ id, kind: 'mark', x: m.x, z: m.z, r: 0.9, mass: 30 });
@@ -36,7 +41,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
   const runner = createQuestRunner([quest]);
   const bot = createQuestBot();
   runner.start(quest.id, boat);
-  let advice = null, t = 0, tackTimer = 0, tackSide = 1;
+  let advice = null, t = 0, tackTimer = 0, tackSide = 1, stepNo = 0, view = null;
   const log = [];
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   let closest = Infinity, closestKn = 0; // ближе всего к цели текущего шага и ход там (для разбора неудач)
@@ -51,7 +56,10 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
       bot.force(tackSide * (hint.zigzag ?? 45) * DEG);
     } else if (hint.twa !== undefined) bot.force(hint.twa * DEG);
     else bot.force(null);
+    if (runner.stepIndex !== stepNo) { stepNo = runner.stepIndex; if (step.telegraph) tele(step.telegraph); }
     let psi = bot.heading(boat, wind, target);
+    if (hint.irons) psi = wind.dir;
+    view = hint.look && target ? { x: boat.x, z: boat.z, yaw: target.bearing } : null;
     if (hint.stop && target) { if (target.dist < 30) { psi = wind.dir; assist.telegraph = 0; } else assist.telegraph = 2; }
     if (hint.telegraph !== undefined) assist.telegraph = hint.telegraph;
     if (step.assist) assist.setChannels(step.assist);
@@ -64,7 +72,7 @@ function simulate(quest, { marks, start, wind: w, maxTime = 900, assistMask = nu
     wind.update(dt); waves.update(dt);
     boat.step(dt, assist.controls(dt, boat, wind, base), wind, waves, null, useObs ? obs : null);
     advice = advisor.update(dt, boat, wind);
-    for (const e of runner.update(dt, { boat, wind, mark, advice, assist })) if ((e.type === 'step' && (closest = Infinity)) || true) log.push(`${t.toFixed(1)}s ${e.type}${e.type === 'step' ? ' ' + e.step : ''}`);
+    for (const e of runner.update(dt, { boat, wind, mark, advice, assist, view })) if ((e.type === 'step' && (closest = Infinity)) || true) log.push(`${t.toFixed(1)}s ${e.type}${e.type === 'step' ? ' ' + e.step : ''}`);
     minX = Math.min(minX, boat.x); maxX = Math.max(maxX, boat.x); minZ = Math.min(minZ, boat.z); maxZ = Math.max(maxZ, boat.z);
     t += dt;
   }
@@ -120,6 +128,74 @@ check(!straight(C.gate('G1', 'G2'), { x: 180, z: 30 }), 'мимо ворот (з
 check(!straight(C.reach('A', 10), { z: 15 }), 'проход в 15 м от знака при r 10 — не «дошли»');
 check(!straight(C.stopNear('A'), { x: 60 }), 'проход мимо знака на ходу — не «остановились»');
 check(!straight(C.tacks(1), {}), 'на прямом курсе поворотов нет');
+
+// --- условия и поля для новых уроков 1–4 ---
+out('\n=== Нос, камера, угол к ветру, задний ход ===');
+{
+  const boat = new Boat(); boat.reset(0, 0, 90 * DEG); // нос на восток
+  const at = (deg) => ({ x: 100 * Math.sin(deg * DEG), z: -100 * Math.cos(deg * DEG) });
+  const M = { e: at(90), e5: at(95), e30: at(120) };
+  const ctx = (extra = {}) => ({ boat, wind: null, mark: (id) => M[id], advice: null, assist: null, ...extra });
+  check(C.facing('e5').update(dt, ctx()).done && !C.facing('e30').update(dt, ctx()).done, 'facing: знак в 5° от носа — да, в 30° — нет');
+  check(!C.looking('e').update(dt, ctx()).done, 'looking без ctx.view — нет');
+  check(C.looking('e').update(dt, ctx({ view: { x: 0, z: 0, yaw: 80 * DEG } })).done
+    && !C.looking('e').update(dt, ctx({ view: { x: 0, z: 0, yaw: 180 * DEG } })).done, 'looking: камера в 10° от знака — да, назад — нет');
+  const fake = (twa, u = 0) => ctx({ boat: { aw: { twa: twa * DEG }, u } });
+  check(C.twaAbove(30).update(dt, fake(-40)).done && !C.twaAbove(30).update(dt, fake(20)).done
+    && C.twaBelow(22).update(dt, fake(-10)).done && !C.twaBelow(22).update(dt, fake(25)).done, 'twaAbove / twaBelow по модулю угла');
+  check(C.astern(0.2).update(dt, fake(0, -0.5)).done && !C.astern(0.2).update(dt, fake(0, 0.5)).done, 'astern: −0.5 м/с — задний ход, +0.5 — нет');
+  check(C.pointOfSailIs('irons').update(dt, fake(5)).done, "pointOfSailIs('irons'): 5° к ветру");
+  check(C.reach('e', 12).update(dt, ctx()).target.r === 12, 'reach отдаёт радиус в target (кольцо зоны)');
+}
+
+out('\n=== Пределы телеграфа ===');
+{
+  const wind = new Wind({ speed: 7, dirDeg: 0, gusts: false, gustStrength: 0, shiftDeg: 0 });
+  const boat = new Boat(); boat.reset(0, 0, 60 * DEG);
+  const a = createAssist();
+  wind.update(dt); a.controls(dt, boat, wind, {});
+  a.telegraph = 0; a.setRange(0, 1);
+  a.request(1, boat); a.request(1, boat); a.controls(dt, boat, wind, {});
+  check(a.telegraph === 1 && a.hint === HINT_CAP && !a.locked, `предел «средний»: ход ${a.telegraph}, подсказка «${a.hint}»`);
+  a.setRange(2, 2);
+  a.request(-1, boat); a.controls(dt, boat, wind, {});
+  check(a.telegraph === 2 && a.locked, `ход зафиксирован на полном: ${a.telegraph}, locked ${a.locked}`);
+  a.setRange();
+  a.request(-1, boat);
+  check(a.telegraph === 1 && a.tgMin === 0 && a.tgMax === 2, 'setRange() — снова 0…2');
+}
+
+out('\n=== Событие stuck ===');
+{
+  const Q = { id: 'stk', kind: 'lesson', ru: { title: 'Застрял' },
+    steps: [{ ru: { task: 'Далеко' }, stuck: { after: 5, ru: { say: 'Подсказка' } }, check: { reach: 'B' } }] };
+  const rr = createQuestRunner([Q]), b = new Boat();
+  b.reset(0, 0, 0);
+  const ctx = { boat: b, wind: null, mark: (id) => MARKS[id], advice: null, assist: null };
+  rr.start('stk', b);
+  let n = 0;
+  for (let i = 0; i < 120; i++) n += rr.update(0.1, ctx).filter((e) => e.type === 'stuck').length;
+  check(n === 1, `за 12 с шага — одно событие stuck (${n})`);
+  rr.retry(b);
+  n = 0;
+  for (let i = 0; i < 40; i++) n += rr.update(0.1, ctx).filter((e) => e.type === 'stuck').length;
+  check(n === 0, 'после повтора шага таймер с нуля: за 4 с событий нет');
+}
+
+out('\n=== Синтетический урок: осмотреться, выйти из мёртвого угла (ветер 6 м/с с севера) ===');
+{
+  const Q = { id: 'irons', kind: 'lesson', ru: { title: 'Носом к ветру' },
+    setup: { telegraph: { start: 2, min: 2, max: 2 } },
+    steps: [
+      { ru: { task: 'Посмотрите на знак A' }, bot: { look: true, irons: true }, check: { hold: [{ looking: ['A'] }, 1] } },
+      { ru: { task: 'Лодка пятится' }, bot: { irons: true }, check: { astern: 0.2 } },
+      { ru: { task: 'Нос от ветра на 30°' }, bot: { twa: 60 }, check: { twaAbove: 30 } },
+      { ru: { task: '2 узла вперёд' }, bot: { twa: 60 }, check: { speedAbove: 2 } },
+    ] };
+  const rr = simulate(Q, { marks: MARKS, start: { x: 0, z: 0, hdg: 0 }, wind: { speed: 6 }, maxTime: 120 });
+  out('  ' + rr.log.join(' | '));
+  check(rr.runner.state === 'done', `пройден (${rr.runner.state}, шаг ${rr.runner.stepIndex}, ${rr.t.toFixed(0)} с)`);
+}
 
 // --- настоящие уроки и миссии (src/tutorial/quests.js) на знаках демо-карты ---
 // Навигационные знаки плана строятся вместе с миром (нужен three) — их координаты здесь вручную, с демо-карты

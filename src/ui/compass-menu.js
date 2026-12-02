@@ -4,6 +4,7 @@ import { isTouchDevice } from './touch.js';
 // Настройки компаса вокруг лодки: галки слоёв-подсказок. Открывается долгим нажатием (или правым кликом)
 // на кнопке компаса; короткий клик кнопку по-прежнему просто переключает (onClick).
 // На десктопе — карточка слева от кнопки, на таче — диалог по центру с затемнением, как панель погоды.
+// layers() — текущие слои { ключ: bool }: галки перечитываются при открытии (слои включает и урок).
 const LONG_PRESS = 500; // мс
 
 export function createCompassMenu(btn, { layers, onChange, onClick }) {
@@ -11,7 +12,7 @@ export function createCompassMenu(btn, { layers, onChange, onClick }) {
   menu.id = 'compass-menu';
   menu.className = 'panel hidden';
   menu.innerHTML = '<b class="cm-title">Подсказки компаса</b>' + Object.entries(COMPASS_LAYERS)
-    .map(([k, name]) => `<label><input type="checkbox" data-layer="${k}"${layers[k] ? ' checked' : ''}> ${name}</label>`).join('');
+    .map(([k, name]) => `<label><input type="checkbox" data-layer="${k}"> ${name}</label>`).join('');
   const backdrop = document.createElement('div');
   backdrop.id = 'compass-backdrop';
   backdrop.className = 'hidden';
@@ -21,6 +22,8 @@ export function createCompassMenu(btn, { layers, onChange, onClick }) {
   const touch = isTouchDevice();
   const isOpen = () => !menu.classList.contains('hidden');
   const open = () => {
+    const on = layers();
+    menu.querySelectorAll('input[data-layer]').forEach((el) => { el.checked = !!on[el.dataset.layer]; });
     if (!touch) {
       const r = btn.getBoundingClientRect();
       Object.assign(menu.style, { top: `${r.top}px`, right: `${window.innerWidth - r.left + 8}px` });

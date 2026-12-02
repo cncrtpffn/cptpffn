@@ -207,7 +207,7 @@ export class Hud {
     let st = STATUS[sail.status] || STATUS.ok;
     if (assist?.channels.sheet) {
       const tg = assist.telegraph;
-      e.telegraph.forEach((c, i) => c.classList.toggle('on', i === tg));
+      e.telegraph.forEach((c, i) => { c.classList.toggle('on', i === tg); c.classList.toggle('off', i < assist.tgMin || i > assist.tgMax); });
       if (assist.hint) st = [assist.hint, 'luff'];
       else if (tg < 2 && (sail.status === 'luff' || sail.status === 'ok')) st = ASSIST_STATUS[tg];
     }

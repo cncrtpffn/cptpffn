@@ -93,6 +93,7 @@ kbd[data-key]:active { background: var(--bar); transform: translateY(1px); }
 .chips { display: flex; gap: 4px; }
 .chip { padding: 2px 7px; white-space: nowrap; border-radius: 999px; background: #eee6d5; color: var(--ink-soft); font-weight: 700; }
 .chip.on { background: var(--ink); color: #fff; }
+.chip.off { opacity: 0.35; } /* ступень телеграфа вне пределов урока */
 /* курс к ветру — над статусом паруса */
 .ctl.pos { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; color: var(--ink-soft); font-weight: 700; }
 .ctl.pos b { margin-left: auto; color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }

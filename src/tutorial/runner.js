@@ -1,6 +1,9 @@
 // Ход обучающего квеста: шаги, условия, время, штрафы. Без three и DOM: тестируется в jsc.
 // Квест (src/tutorial/quests.js): { id, kind: 'lesson'|'mission', ru: { title, intro }, setup?, zone?, steps, dialogs? }.
-// Шаг: { ru: { task, say }, manual?, highlight?, assist?, check: условие, penalty?: условие }.
+// Квест: ru.outro — итог урока («Теперь вы умеете…») в карточке результата.
+// Шаг: { ru: { task, say, sayTouch? }, manual?, highlight?, assist?, telegraph?, compass?, stuck?, check: условие, penalty?: условие }.
+// sayTouch — подсказка для тача вместо say; telegraph / compass — ход и слои компаса шага (как в setup, применяет main.js);
+// stuck: { after: с, ru: { say } } — шаг не выполнен за after секунд: один раз событие { type: 'stuck' }.
 // check и penalty — данные ({ reach: ['sk-s', 10] }, docs/quest-conditions.md): на каждом старте шага
 // условия заново собирает build() из src/tutorial/conditions.js.
 // Диалог: { on, file } — on: 'start' (старт квеста) | { step: N } (начался шаг N — пройден чекпоинт N−1);
@@ -21,6 +24,7 @@ export function createQuestRunner(quests) {
   const byId = new Map(quests.map((q) => [q.id, q]));
   let quest = null, state = 'idle', i = 0, cond = null, pen = null, time = 0, penalties = 0;
   let checkpoint = null, last = null, failReason = '', result = null, zoneDist = Infinity;
+  let stepTime = 0, stuck = false; // время на шаге и выпущено ли событие stuck
   // события копятся до ближайшего update: start/retry вызываются между кадрами
   const events = [];
   const emit = (type, extra = {}) => events.push({ type, quest: quest?.id, step: i, ...extra });
@@ -38,7 +42,7 @@ export function createQuestRunner(quests) {
     cond = build(s.check, `${quest.id}.steps[${i}].check`);
     pen = s.penalty ? build(s.penalty, `${quest.id}.steps[${i}].penalty`) : null;
     checkpoint = { x: boat.x, z: boat.z, psi: boat.psi };
-    last = null;
+    last = null; stepTime = 0; stuck = false;
     emit('step', retry ? { retry } : {});
     dialogs({ type: 'step', step: i });
   };
@@ -61,6 +65,9 @@ export function createQuestRunner(quests) {
       return;
     }
     if (pen && pen.update(dt, ctx).done) { penalties++; emit('penalty'); }
+    stepTime += dt;
+    const st = quest.steps[i].stuck;
+    if (st && !stuck && stepTime >= st.after) { stuck = true; emit('stuck'); }
     last = cond.update(dt, ctx);
     if (last.done) {
       if (++i < quest.steps.length) beginStep(b);

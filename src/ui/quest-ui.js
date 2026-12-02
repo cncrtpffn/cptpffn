@@ -184,7 +184,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
       let task, say, manual = step?.manual;
       if (st === 'approach') { task = `Доберитесь до зоны старта${target ? ` — ${fmtDist(target.dist)}` : ''}`; say = q.ru.intro; manual = null; }
       else if (st === 'ready') { task = 'Вы в зоне старта'; say = q.ru.intro; manual = null; }
-      else { task = step.ru.task; say = step.ru.say ?? ''; }
+      else { task = step.ru.task; say = (document.body.classList.contains('touch') && step.ru.sayTouch) || step.ru.say || ''; }
       if (active && target && !target.zone) task += ` · ${fmtDist(target.dist)}`;
       set(el.task, 'textContent', task);
       set(el.say, 'textContent', say);
@@ -206,7 +206,7 @@ export function createQuestUi({ lessons, missions, progress, h }) {
       if (nextId) buttons.push(['Следующий урок', () => h.start(nextId)]);
       else buttons.push(['Продолжить', () => h.abort()]);
       dialog(lesson ? 'Урок пройден' : 'Миссия выполнена', q.ru.title,
-        `Время: <b>${t}</b>${pen}.${record ? ' <b>Новый рекорд!</b>' : ''}${lesson && !nextId ? '<br>Это был последний урок курса.' : ''}`, buttons);
+        `${q.ru.outro ? `${esc(q.ru.outro)}<br>` : ''}Время: <b>${t}</b>${pen}.${record ? ' <b>Новый рекорд!</b>' : ''}${lesson && !nextId ? '<br>Это был последний урок курса.' : ''}`, buttons);
     },
     showFail(q) {
       dialog('Урок прерван', 'Лодка перевернулась',

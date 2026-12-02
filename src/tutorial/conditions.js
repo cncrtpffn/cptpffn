@@ -1,6 +1,7 @@
 // Условия шагов обучающих квестов. Без three и DOM: тестируется в jsc (src/debug/run-quests.mjs).
 // Условие — фабрика: создаёт объект { update(dt, ctx) → { done, progress?, target?, fail? }, reset() }.
-// ctx = { boat, wind, mark(id) → { x, z } | null, advice (src/physics/trim.js) | null, assist | null }.
+// ctx = { boat, wind, mark(id) → { x, z } | null, advice (src/physics/trim.js) | null, assist | null,
+//         view? — камера: { x, z, yaw } (позиция и азимут взгляда, 0 = север) }.
 // «Защёлкивающиеся» условия (дойти, обогнуть, сделать повороты) после выполнения остаются done;
 // мгновенные (курс, крен, скорость) — только пока выполняются: их держат через hold().
 // В квестах (src/tutorial/quests.js) условия — данные: { имя: [аргументы] }, собирает их build().
@@ -15,14 +16,34 @@ const latch = (fn) => {
   return { update(dt, ctx) { if (ok) return res(true); const r = fn(dt, ctx); ok = r.done; return r; }, reset() { ok = false; fn.reset?.(); } };
 };
 const dist = (b, m) => Math.hypot(b.x - m.x, b.z - m.z);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// пеленг с точки p на знак m: 0 — север, по часовой (как boat.psi и runner.target)
+const bearing = (p, m) => Math.atan2(m.x - p.x, -(m.z - p.z));
 const instant = (pred) => ({ update: (dt, ctx) => res(!!pred(ctx)), reset() {} });
 
 // дойти до знака: центр лодки ближе r
 export function reach(id, r = 10) {
   return latch((dt, ctx) => {
     const m = ctx.mark(id), d = dist(ctx.boat, m);
-    return res(d < r, 0, { marks: [id], x: m.x, z: m.z });
+    return res(d < r, 0, { marks: [id], x: m.x, z: m.z, r });
   });
+}
+
+// нос на знак: курс отличается от пеленга на знак меньше deg
+export function facing(id, deg = 15) {
+  return { update(dt, ctx) {
+    const m = ctx.mark(id);
+    return res(Math.abs(wrap(bearing(ctx.boat, m) - ctx.boat.psi)) < deg * DEG, 0, { marks: [id], x: m.x, z: m.z });
+  }, reset() {} };
+}
+
+// камера смотрит на знак: азимут взгляда (ctx.view) отличается от пеленга с камеры на знак меньше deg.
+// Без ctx.view (прогон без подсказки бота) не выполняется
+export function looking(id, deg = 25) {
+  return { update(dt, ctx) {
+    const m = ctx.mark(id), v = ctx.view;
+    return res(!!v && Math.abs(wrap(bearing(v, m) - v.yaw)) < deg * DEG, 0, { marks: [id], x: m.x, z: m.z });
+  }, reset() {} };
 }
 
 // пройти ворота между знаками a (слева) и b (справа): центр лодки пересекает отрезок ab в нужную сторону
@@ -48,7 +69,6 @@ export function gate(a, b) {
 export function round(id, side = 'port', { r = 40, deg = 160, turn = 60, clear } = {}) {
   let prevA = null, prevPsi = 0, acc = 0, yaw = 0;
   const sgn = side === 'port' ? -1 : 1; // x — восток, z — юг: atan2(dz, dx) и курс растут по часовой на карте
-  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const fn = (dt, ctx) => {
     const m = ctx.mark(id), b = ctx.boat;
     const target = { marks: [id], x: m.x, z: m.z, round: side, clear };
@@ -63,7 +83,7 @@ export function round(id, side = 'port', { r = 40, deg = 160, turn = 60, clear }
   return latch(fn);
 }
 
-// курс к ветру: 'beat' бейдевинд, 'beam' галфвинд, 'broad' бакштаг, 'run' фордевинд (с гистерезисом, как в HUD)
+// курс к ветру: 'irons' мёртвый угол (носом к ветру), 'beat' бейдевинд, 'beam' галфвинд, 'broad' бакштаг, 'run' фордевинд (с гистерезисом, как в HUD)
 const POINT_IDX = { irons: 0, beat: 1, beam: 2, broad: 3, run: 4 };
 export function pointOfSailIs(kind) {
   let prev = -1;
@@ -119,6 +139,11 @@ export const speedBelow = (kn) => instant(({ boat }) => boat.speed * 1.944 < kn)
 export const boardBelow = (f) => instant(({ boat }) => boat.board < f);
 export const boardAbove = (f) => instant(({ boat }) => boat.board > f);
 export const telegraphIs = (t) => instant(({ assist }) => !!assist && assist.telegraph === t);
+// угол к истинному ветру: больше / меньше deg (нос отошёл от ветра / упёрлись в ветер)
+export const twaAbove = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) > deg * DEG);
+export const twaBelow = (deg) => instant(({ boat }) => Math.abs(boat.aw.twa) < deg * DEG);
+// задний ход: лодку пятит ветром (носом к ветру), быстрее kn узлов
+export const astern = (kn = 0.2) => instant(({ boat }) => boat.u * 1.944 < -kn);
 // канал настроен по советчику: шкот в пределах tol° от оптимума, экипаж там, где советует советчик
 export function trimmed(ch, tol = 5) {
   return instant(({ boat, advice }) => {
@@ -185,7 +210,7 @@ export function touched(id) {
 // { reach: ['sk-s', 10] }, { tacks: 1 }, { hold: [{ pointOfSailIs: 'beam' }, 10] }
 const FACTORIES = {
   reach, gate, round, pointOfSailIs, hold, tacks, gybes, reefed, stopNear, heelBelow, speedAbove, speedBelow,
-  boardBelow, boardAbove, telegraphIs, trimmed, all, any, seq, touched,
+  boardBelow, boardAbove, telegraphIs, trimmed, all, any, seq, touched, facing, looking, twaAbove, twaBelow, astern,
 };
 // какие аргументы — сами условия (собираются рекурсивно): индексы или 'all'
 const NESTED = { hold: [0], all: 'all', any: 'all', seq: 'all' };
