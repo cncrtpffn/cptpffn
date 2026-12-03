@@ -172,6 +172,11 @@
         </div>
       </div>
       <!-- сохранение мира и обучения (src/save.js, main.js) -->
+      <!-- язык (src/ui/i18n-dom.js): строка видна, когда готово больше одного языка (READY в src/i18n/index.js) -->
+      <div class="save-row lang-row hidden" id="lang-row">
+        <label for="lang-select" class="save-status" data-i18n="lang.label"></label>
+        <select id="lang-select"></select>
+      </div>
       <div class="save-row">
         <span id="save-status" class="save-status"></span>
         <button id="btn-save-download" class="secondary" data-i18n-title="save.downloadTitle" data-i18n="save.download"></button>

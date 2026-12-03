@@ -40,11 +40,12 @@ import { createPerf, createAdaptiveResolution, createPerfOverlay } from './perf.
 import { readParams } from './params.js';
 import { createLoading } from './ui/loading.js';
 import { t, pick, LOCALE } from './i18n/index.js';
-import { applyDom } from './ui/i18n-dom.js';
+import { applyDom, setupLangSelect } from './ui/i18n-dom.js';
 import { register, optional, critical, criticalAsync, tick, guardFrame, installShaderGuard, processShaderErrors, compileAndCheck } from './diag/features.js';
 import './debug/polar.js';
 
 applyDom(); // тексты разметки из словаря (src/i18n/ru.js) — до экрана загрузки
+setupLangSelect(document.getElementById('lang-row'), document.getElementById('lang-select'));
 const STEP = 1 / 120;
 // экран загрузки: этапы (id, подписи — словарь 'load.<id>'; этапы мира — ключи buildWorldAsync) и их веса для полосы (≈ мс на десктопе, демо). Между этапами — await loading.frame():
 // старт — синхронный код, без паузы браузер не покажет новый текст

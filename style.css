@@ -212,6 +212,7 @@ body.touch #hud-controls kbd { display: none; }
 /* блок «Сохранение» на паузе: статус слева, кнопки справа; на узком экране переносятся */
 .card .save-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e4dccb; }
 .card .save-row .save-status { flex: 1 1 180px; font-size: 13px; opacity: 0.7; }
+.card .lang-row select { font: inherit; font-weight: 700; padding: 6px 10px; border-radius: 10px; border: 1px solid #e4dccb; background: #fffaf0; color: var(--ink); }
 .card button.secondary.danger { color: #a3342a; }
 
 /* ---------- тач-управление ---------- */

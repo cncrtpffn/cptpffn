@@ -1,7 +1,7 @@
 // Перевод разметки и смена языка (ядро — src/i18n/index.js). Элементы с текстом из словаря помечены атрибутами:
 // data-i18n — textContent, data-i18n-html — innerHTML (строки с <kbd>, <b>), data-i18n-title / -aria-label / -alt /
 // -placeholder — одноимённые атрибуты. Значение — ключ словаря. Ссылки на manual.html ведут на учебник языка игры.
-import { t, LANG, LANG_KEY, DEFAULT_LANG, manualUrl } from '../i18n/index.js';
+import { t, LANG, LANG_KEY, DEFAULT_LANG, READY, LANG_NAMES, manualUrl } from '../i18n/index.js';
 
 const ATTRS = ['title', 'aria-label', 'alt', 'placeholder'];
 
@@ -31,4 +31,18 @@ export function setLang(lang) {
     else url.searchParams.delete('lang');
   }
   location.replace(url);
+}
+
+// выбор языка в паузе: «Как в системе» и готовые языки; пока готов один язык, строка скрыта
+export function setupLangSelect(row, select) {
+  if (!row || !select || READY.length < 2) return;
+  let stored = null;
+  try { stored = localStorage.getItem(LANG_KEY); } catch { /* хранилище недоступно */ }
+  select.replaceChildren(
+    new Option(t('lang.auto'), ''),
+    ...READY.map((l) => new Option(LANG_NAMES[l], l)),
+  );
+  select.value = READY.includes(stored) ? stored : '';
+  select.addEventListener('change', () => setLang(select.value || null));
+  row.classList.remove('hidden');
 }

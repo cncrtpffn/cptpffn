@@ -8,6 +8,8 @@ import RU from './ru.js';
 
 export const LANGS = ['ru', 'en', 'pt'];
 export const READY = ['ru']; // языки с готовым словарём ru.js / en.js / pt.js
+// названия языков в переключателе — каждое на своём языке, не переводятся
+export const LANG_NAMES = { ru: 'Русский', en: 'English', pt: 'Português' };
 export const MANUAL_READY = ['ru']; // учебник: manual.html — ru, перевод — manual.<lang>.html
 export const LANG_KEY = 'catboat.lang'; // localStorage: выбранный язык; нет записи — как в браузере
 export const DEFAULT_LANG = 'ru'; // запасной словарь: всё, чего нет в переводе, берётся отсюда
