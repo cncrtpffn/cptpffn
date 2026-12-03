@@ -45,6 +45,16 @@ for (const [f, src] of Object.entries(sources)) {
   // динамические ключи: t(`point.${…}`) — нужен хоть один ключ с таким началом
   for (const m of src.matchAll(/\bt\(`([a-z][a-zA-Z]*\.(?:[a-zA-Z]+\.)*)\$\{/g)) prefixes.add(m[1]);
 }
+// меню панели погоды — данные: ключи словаря в полях "t" (src/ui/weather-menu.json)
+const menuSrc = read('src/ui/weather-menu.json');
+if (menuSrc === null) fail('нет файла src/ui/weather-menu.json');
+else {
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 't') used.add(x); else walk(x); }
+  };
+  walk(JSON.parse(menuSrc));
+}
 // ключи, которые собираются из id в данных: 'feat.' + id фичи, 'load.' + этап, 'layer.' + слой, 'sail.' + статус паруса, списки панели погоды
 for (const p of ['feat.', 'load.', 'layer.', 'clouds.', 'weather.preset.', 'sail.']) prefixes.add(p);
 for (const k of used) if (!(k in RU)) fail(`нет в ru.js: ${k}`);

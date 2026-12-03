@@ -60,6 +60,8 @@ const START_JSON = await fetch('start.json').then((r) => {
   if (!r.ok) throw new Error(`start.json: HTTP ${r.status}`);
   return r.json();
 });
+// содержимое панели «Погода и сцена»; не загрузилось — панель выключится (optional), игра идёт
+const WEATHER_MENU = await fetch('src/ui/weather-menu.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 // URL-параметры — реестр src/params.js (он же таблица на tools.html).
 // ?map=<id> — карта по полю высот (src/maps/index.js), без него — демо; ?pos=x,z[,курс°] — старт лодки
 // (без него — старт карты map.start, иначе start.json); туда же возвращает «Вернуть лодку»
@@ -295,7 +297,7 @@ const actions = {
     hud.toast(t('toast.rescued'));
   },
 };
-const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
+const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
 input.bindKeyHints(document.getElementById('hud'));
 // ассистент («авто-матрос», src/physics/assist.js): ведёт всё, кроме руля; шкот заменяет телеграф.
 // По умолчанию выключен, выбор помнится; ?assist=0|1 — задать на этот запуск

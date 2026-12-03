@@ -10,7 +10,9 @@ const FALLBACK_W = 560;
 
 export function fitToasts(box) {
   const observed = new WeakSet();
-  const ro = new ResizeObserver(() => fit());
+  // из колбэка наблюдателя новых элементов не берём: observe() внутри колбэка даёт
+  // «ResizeObserver loop completed with undelivered notifications»
+  const ro = new ResizeObserver(() => fit(false));
   let lastKey = '';
 
   function apply(left, maxW) {
@@ -21,7 +23,7 @@ export function fitToasts(box) {
     box.style.maxWidth = maxW;
   }
 
-  function fit() {
+  function fit(watch = true) {
     if (document.body.classList.contains('touch')) { apply('', ''); return; }
     const vw = document.documentElement.clientWidth;
     const edge = parseFloat(getComputedStyle(box).getPropertyValue('--edge')) || 16;
@@ -29,7 +31,7 @@ export function fitToasts(box) {
     let L = edge, R = vw - edge;
     // панели ищем каждый раз: погода и карточка появляются позже HUD
     for (const el of document.querySelectorAll(OBSTACLES)) {
-      if (!observed.has(el)) { observed.add(el); ro.observe(el); }
+      if (watch && !observed.has(el)) { observed.add(el); ro.observe(el); }
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || r.top >= top + BAND || r.bottom <= top) continue;
       if (r.left + r.width / 2 < vw / 2) L = Math.max(L, r.right + edge);

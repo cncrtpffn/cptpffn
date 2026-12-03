@@ -216,6 +216,7 @@ export default {
   'weather.f.sea': 'Море',
   'weather.f.scene': 'Сцена',
   'weather.f.perf': 'Производительность',
+  'weather.debug': 'Отладка',
   'weather.speed': 'Скорость, м/с',
   'weather.beaufort': 'Бофорт',
   'weather.from': 'Откуда, °',
