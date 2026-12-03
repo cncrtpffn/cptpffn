@@ -89,6 +89,18 @@ export function createTouchControls(input) {
   document.body.appendChild(ui);
   ui.querySelectorAll('.t-btns button').forEach((b) => b.classList.add('ui-btn'));
 
+  // где кончаются нижние контролы — для карточки урока (style.css, body.touch #quest-card): от низа экрана до верха
+  // блока руль + кнопки и от правого края до шкота. Блок меняет высоту, когда каналы уходят на авто-матроса
+  const tLeft = ui.querySelector('.t-left'), tRight = ui.querySelector('.t-right');
+  const place = () => {
+    const root = document.documentElement.style;
+    root.setProperty('--tc-bottom', `${Math.round(innerHeight - tLeft.getBoundingClientRect().top)}px`);
+    root.setProperty('--tc-right', `${Math.round(innerWidth - tRight.getBoundingClientRect().left)}px`);
+  };
+  const ro = new ResizeObserver(place);
+  ro.observe(tLeft); ro.observe(tRight);
+  addEventListener('resize', place);
+
   slider(ui.querySelector('#t-rudder'), false, (v) => { input.touch.rudder = v; });
   const sheetSlider = slider(ui.querySelector('#t-sheet'), true, (v) => { input.touch.sheet = v; });
 

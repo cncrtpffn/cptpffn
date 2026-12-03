@@ -111,6 +111,11 @@ kbd[data-key]:active { background: var(--bar); transform: translateY(1px); }
 #warnings .w.soft { background: rgba(240, 154, 44, 0.92); }
 #warn-list { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 #warn-list:empty { display: none; }
+/* десктоп: место и max-width ленты считает src/ui/toast-fit.js — свободный промежуток между панелями сверху;
+   длинный тост переносится, а если промежутка нет, лента лежит поверх панелей */
+body:not(.touch) #warnings { width: max-content; z-index: 1; }
+body:not(.touch) #warn-list { max-width: 100%; }
+body:not(.touch) #warnings .w { max-width: 100%; text-align: center; border-radius: 18px; }
 #btn-rescue {
   font: 800 14px 'Nunito', system-ui, sans-serif; color: rgb(233, 85, 59); background: #fff; border: 2px solid rgb(233, 85, 59);
   padding: 6px 16px; min-height: 36px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); cursor: pointer;
@@ -504,7 +509,13 @@ body.touch #compass-menu input { width: 20px; height: 20px; }
 #quest-card.collapsed .qc-title { display: none; }
 #quest-card.collapsed .qc-actions { margin-top: 4px; }
 /* на таче — под верхней плашкой, во всю ширину до колонки кнопок */
-body.touch #quest-card { top: auto; bottom: calc(env(safe-area-inset-bottom) + 168px); left: 8px; right: 72px; width: auto; max-width: 420px; padding: 8px 34px 8px 10px; }
+/* на таче — прямо над нижними контролами (руль + шверт/рифы/экипаж) во всю ширину до шкота; отступы — --edge.
+   --tc-bottom / --tc-right ставит src/ui/touch.js по реальному положению контролов (скрытые на авто-матросе кнопки
+   опускают карточку к рулю); привязка снизу — и свёрнутая карточка остаётся прижатой */
+body.touch #quest-card {
+  top: auto; bottom: calc(var(--tc-bottom, 168px) + var(--edge)); left: max(var(--edge), env(safe-area-inset-left));
+  right: calc(var(--tc-right, 72px) + var(--edge)); width: auto; max-width: none; padding: 8px 34px 8px 10px;
+}
 body.touch #quest-card .collapse-btn { top: 6px; right: 6px; width: 24px; height: 24px; line-height: 24px; font-size: 12px; }
 @media (max-width: 1100px) { body:not(.touch) #quest-card { top: auto; bottom: 16px; right: calc(max(var(--edge), env(safe-area-inset-right)) + 60px); } }
 /* меню обучения */

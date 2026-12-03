@@ -1,6 +1,7 @@
 import { DEG, beaufort } from '../config.js';
 import { t, plural, dist } from '../i18n/index.js';
 import { POINTS, pointOfSail } from '../physics/trim.js';
+import { fitToasts } from './toast-fit.js';
 
 const $ = (id) => document.getElementById(id);
 // статус паруса: [ключ словаря 'sail.<статус>', класс плашки]
@@ -73,6 +74,7 @@ export class Hud {
     this._agroundMsg = '';
     this._agroundHull = false; // сел корпусом — показать кнопку «Вывести на глубину»
     this._toast = null; // [текст, класс, до какого времени] — разовое сообщение в ленте предупреждений
+    this._fitToasts = fitToasts($('warnings'));
   }
 
   // короткое сообщение в ленте предупреждений на ms миллисекунд
@@ -228,7 +230,9 @@ export class Hud {
     const furlGoal = sail.reefTarget > 2 ? 1 : 0;
     if (sail.furl !== furlGoal) w.push([t(furlGoal ? 'warn.furl' : 'warn.unfurl'), 'info']);
     else if (sail.reefLevel !== Math.min(2, sail.reefTarget)) w.push([t(sail.reefTarget > sail.reefLevel ? 'warn.reef' : 'warn.unreef'), 'info']);
-    set(e.warnings, 'innerHTML', w.map(([text, c]) => `<div class="w ${c}">${text}</div>`).join(''));
+    const warnHtml = w.map(([text, c]) => `<div class="w ${c}">${text}</div>`).join('');
+    // новое сообщение — уточнить место ленты: панели погоды при создании HUD ещё нет
+    if (changed(e.warnings, 'innerHTML', warnHtml)) { e.warnings.innerHTML = warnHtml; if (warnHtml) this._fitToasts(); }
     e.capsize.classList.toggle('hidden', !boat.capsized);
     if (boat.capsized) {
       e.capsizeText.textContent = t(sail.reefLevel < 2 ? 'capsize.tooMuchSail' : 'capsize.reefed');
