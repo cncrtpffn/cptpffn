@@ -350,7 +350,9 @@ body.auto-sheet .t-optrail { display: none; }
 /* ручка 35 px (было 46): касания ловит весь трек, поэтому область нажатия прежняя */
 .t-knob { position: relative; width: 35px; height: 35px; border-radius: 50%; background: #fff; border: 2px solid var(--bar-fill); box-shadow: 0 3px 10px rgba(40, 30, 10, 0.18); }
 .t-slider.active .t-knob { background: var(--bar-fill); }
-.t-slider:not(.active) .t-knob { transition: transform 0.15s ease-out; }
+.t-slider.h:not(.active) .t-knob { transition: transform 0.15s ease-out; }
+/* шкот — ползунок положения: ручка по центру трека на высоте снасти (top пишет touch.js, отступы как у индикатора) */
+.t-slider.v .t-knob { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .t-label { position: absolute; font-size: 11px; font-weight: 800; color: var(--ink-soft); pointer-events: none; }
 .t-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.8; }
 /* подписи сторон для новичков: руль — лево/право по краям, шкот — выбрать вверху, травить внизу */
@@ -359,8 +361,9 @@ body.auto-sheet .t-optrail { display: none; }
 .t-slider.h .t-hint { top: 3px; }
 .t-slider.h .t-hint.a { left: 18px; }
 .t-slider.h .t-hint.b { right: 18px; }
-/* у вертикального трека концы заняты подписями — название над треком */
+/* у вертикального трека название над ним */
 .t-slider.v .t-label { left: 50%; top: -18px; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; background: var(--card); opacity: 1; }
+/* на упоре ручка закрывает подпись своего конца — дальше в ту сторону и некуда */
 .t-slider.v .t-hint { left: 50%; transform: translateX(-50%); }
 .t-slider.v .t-hint.a { top: 5px; }
 .t-slider.v .t-hint.b { bottom: 5px; }

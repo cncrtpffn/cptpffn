@@ -1,7 +1,8 @@
 // Экранное управление для тачскринов: аналоговые слайдеры руля и шкота + кнопки.
-// Слайдер работает как джойстик: точка касания — центр, отклонение пальца задаёт
-// скорость перекладки (как удержание клавиши, только плавно). Под ручкой — индикатор текущего
-// положения руля и шкота (как бары органов управления на десктопе).
+// Руль — джойстик: точка касания — центр, отклонение пальца задаёт скорость перекладки
+// (как удержание клавиши, только плавно). Шкот (с ассистентом — ход) — ползунок положения, как громкость:
+// ручка стоит там, где снасть, тап или протяжка задаёт цель, шкот едет к ней со своей скоростью.
+// Под ручкой — индикатор текущего положения (как бары органов управления на десктопе).
 
 import { ICONS } from './icons.js';
 import { t } from '../i18n/index.js';
@@ -60,6 +61,37 @@ function slider(root, vertical, onAxis) {
   };
 }
 
+// ползунок положения (вертикальный): касание и протяжка отдают долю высоты трека 0…1 (низ — 0),
+// отступы 22 px — как у индикатора. locked — как у slider()
+function level(root, onPick) {
+  const track = root.querySelector('.t-track');
+  let id = null;
+  const pick = (e) => {
+    const r = track.getBoundingClientRect();
+    onPick(Math.max(0, Math.min(1, (r.bottom - 22 - e.clientY) / (r.height - 44))));
+  };
+  const release = () => { id = null; root.classList.remove('active'); };
+  track.addEventListener('pointerdown', (e) => {
+    if (id !== null || root.classList.contains('locked')) return;
+    id = e.pointerId;
+    capture(track, id);
+    root.classList.add('active');
+    pick(e);
+    e.preventDefault();
+  });
+  track.addEventListener('pointermove', (e) => { if (e.pointerId === id) pick(e); });
+  track.addEventListener('pointerup', (e) => { if (e.pointerId === id) release(); });
+  track.addEventListener('pointercancel', (e) => { if (e.pointerId === id) release(); });
+  return {
+    get held() { return id !== null; },
+    lock(v) {
+      if (root.classList.contains('locked') === v) return;
+      root.classList.toggle('locked', v);
+      if (v && id !== null) release();
+    },
+  };
+}
+
 // кнопка, действующая пока её держат
 function hold(btn, onDown, onUp) {
   btn.addEventListener('pointerdown', (e) => { capture(btn, e.pointerId); btn.classList.add('down'); onDown(); e.preventDefault(); });
@@ -102,7 +134,9 @@ export function createTouchControls(input) {
   addEventListener('resize', place);
 
   slider(ui.querySelector('#t-rudder'), false, (v) => { input.touch.rudder = v; });
-  const sheetSlider = slider(ui.querySelector('#t-sheet'), true, (v) => { input.touch.sheet = v; });
+  // цель ползунка шкота, доля 0…1 (null — нет): шкот едет к ней в update, ход — к ближайшей ступени
+  let target = null;
+  const sheetSlider = level(ui.querySelector('#t-sheet'), (v) => { target = v; });
 
   ui.querySelectorAll('[data-board]').forEach((b) => hold(b, () => { input.touch.board = +b.dataset.board; }, () => { input.touch.board = 0; }));
   ui.querySelectorAll('[data-reef]').forEach((b) => b.addEventListener('click', () => input.trigger('reef', +b.dataset.reef)));
@@ -114,8 +148,8 @@ export function createTouchControls(input) {
   const sheetUp = ui.querySelector('#t-sheet .t-hint.a'), sheetDown = ui.querySelector('#t-sheet .t-hint.b');
   const boardSec = ui.querySelector('#t-sec-board'), rudderEl = ui.querySelector('#t-rudder');
   const sheetEl = ui.querySelector('#t-sheet'), reefSec = ui.querySelector('#t-sec-reef'), crewSec = ui.querySelector('#t-sec-crew');
-  const optStyle = ui.querySelector('#t-sheet .t-opt').style;
-  let lastRud = NaN, lastSheet = NaN, lastAssist = false, lastOpt = NaN;
+  const optStyle = ui.querySelector('#t-sheet .t-opt').style, sheetKnob = ui.querySelector('#t-sheet .t-knob').style;
+  let lastRud = NaN, lastSheet = NaN, lastAssist = false, lastOpt = NaN, lastKnob = NaN;
   // assist — ассистент, когда включён: если шкот на нём, слайдер шкота задаёт ход (телеграф), индикатор — его ступень.
   // На полном курсе ход не сбавить — индикатор красный; слайдер заблокирован, только если и прибавить некуда
   // (или ход зафиксирован уроком): лишнее «вниз» ассистент отклонит сам, с подсказкой
@@ -128,6 +162,7 @@ export function createTouchControls(input) {
       sheetLabel.textContent = t(tg ? 'touch.telegraph' : 'touch.sheet');
       sheetUp.textContent = t(tg ? 'touch.faster' : 'touch.trim');
       sheetDown.textContent = t(tg ? 'touch.slower' : 'touch.ease');
+      target = null;
     }
     const frozen = tg && (assist.tgMin === assist.tgMax || (assist.locked && assist.telegraph >= assist.tgMax));
     sheetSlider.lock(frozen);
@@ -141,6 +176,28 @@ export function createTouchControls(input) {
     const sheet = tg ? assist.telegraph * 50
       : Math.round((boat.cfg.sheetMax - boat.sail.sheet) / (boat.cfg.sheetMax - boat.cfg.sheetMin) * 200) / 2;
     if (sheet !== lastSheet) { lastSheet = sheet; sheetFill.height = `${sheet}%`; }
+    // ползунок: шкот — к цели, замедляясь у неё (без перелёта); ход — по ступени за кадр, отказ ассистента снимает цель
+    let axis = 0, knob = sheet;
+    if (target !== null) {
+      if (tg) {
+        const step = Math.round(target * 2);
+        if (step !== assist.telegraph) {
+          const was = assist.telegraph;
+          assist.request(Math.sign(step - was), boat);
+          if (assist.telegraph === was) target = null;
+        }
+        if (target !== null) knob = step * 50;
+      } else {
+        const e = target - (boat.cfg.sheetMax - boat.sail.sheet) / (boat.cfg.sheetMax - boat.cfg.sheetMin);
+        if (Math.abs(e) < 0.005 && !sheetSlider.held) target = null;
+        else {
+          axis = Math.abs(e) < 0.005 ? 0 : Math.max(-1, Math.min(1, e / 0.06));
+          knob = Math.round(target * 200) / 2;
+        }
+      }
+    }
+    input.touch.sheet = axis;
+    if (knob !== lastKnob) { lastKnob = knob; sheetKnob.top = `calc(22px + ${100 - knob} * (100% - 44px) / 100)`; }
     if (advice) {
       const c = boat.cfg;
       const opt = Math.round((c.sheetMax - advice.sheet) / (c.sheetMax - c.sheetMin) * 200) / 2;
