@@ -15,7 +15,14 @@ const t0 = now();
 const hf = buildHeightfield(DEMO);
 // буи карты: регатные — шест 3 м
 const buoys = DEMO.buoys.map((b) => ({ x: b.x, z: b.z, perch: [0, 3.0, 0] }));
-const hab = () => buildHabitats({ map: DEMO, hf, buoys, seed: 5 });
+// видимый рельеф, как меш (terrain-mesh.js): узлы через 4 м от края карты, между ними — линейно
+const MS = 4;
+const meshGround = (x, z) => {
+  const fx = (x - hf.bounds[0]) / MS, fz = (z - hf.bounds[1]) / MS, i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+  const h = (a, b) => hf.sample(hf.bounds[0] + a * MS, hf.bounds[1] + b * MS);
+  return (h(i, j) * (1 - tx) + h(i + 1, j) * tx) * (1 - tz) + (h(i, j + 1) * (1 - tx) + h(i + 1, j + 1) * tx) * tz;
+};
+const hab = () => buildHabitats({ map: DEMO, hf, buoys, seed: 5, ground: meshGround });
 const H = hab();
 out(`поле высот и места: ${(now() - t0).toFixed(0)} мс, колоний ${H.colonies.length}`);
 for (const c of H.colonies) out(`  ${c.type.padEnd(10)} ${c.id.padEnd(14)} мест ${String(c.perches.length).padStart(2)}, воды ${c.rafts.length}, h ${c.h.toFixed(0)} м`);
@@ -23,7 +30,7 @@ for (const c of H.colonies) out(`  ${c.type.padEnd(10)} ${c.id.padEnd(14)} ме�
 // мир для прогона: лодка, ветер, солнце, камера над лодкой
 function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = {}) {
   const habitats = hab();
-  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
+  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, seal: caps.seal, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
   const arrays = { matrix: new Float32Array(caps.gull * 16), pose: new Float32Array(caps.gull * 4), look: new Float32Array(caps.gull * 4), color: new Float32Array(caps.gull * 3) };
   sim.bind('gull', arrays);
   sim.bind('ring', { matrix: new Float32Array(caps.ring * 16), alpha: new Float32Array(caps.ring) });
@@ -47,6 +54,7 @@ function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = 
 const gulls = (w) => w.sim.pools.gull.filter((a) => a.on);
 const flying = (w) => gulls(w).filter((a) => ['soar', 'transit', 'follow', 'feed'].includes(a.st));
 const corms = (w) => w.sim.pools.cormorant.filter((a) => a.on);
+const seals = (w) => w.sim.pools.seal.filter((a) => a.on);
 
 // места
 const port = H.colonies.find((c) => c.type === 'port');
@@ -83,7 +91,9 @@ check(below === 0, `летящие не ниже земли + 1.5 м и воды
 check(gulls(w).filter((a) => a.st === 'raft').every((a) => hf.sample(a.x, a.z) < 0.2), 'на воде сидят только на воде');
 
 // вспугивание: лодка подходит к чайке на воде
-const sitter = gulls(w).find((a) => a.st === 'raft') ?? gulls(w).find((a) => a.st === 'perch');
+const sitting = () => gulls(w).find((a) => a.st === 'raft') ?? gulls(w).find((a) => a.st === 'perch');
+for (let k = 0; k < 30 && !sitting(); k++) w.step(2);
+const sitter = sitting();
 if (sitter) {
   const st0 = sitter.st;
   w.ctx.boat.x = sitter.x + 8; w.ctx.boat.z = sitter.z; w.ctx.boat.u = 2;
@@ -107,6 +117,51 @@ const n0 = gulls(n).length;
 n.step(60);
 check(n0 > 0 && flying(n).length === 0, `ночью чайки сидят (${gulls(n).length}), летящих ${flying(n).length}`);
 check(corms(n).length > 0 && corms(n).every((a) => a.st !== 'transit'), `ночью бакланы не летают (${corms(n).map((a) => a.st).join(' ')})`);
+
+// лежбища: на Западной гряде и на косе Большого
+{
+  const H = hab();
+  const reef = H.haulouts.find((h) => h.type === 'reef' && Math.hypot(h.x + 600, h.z - 20) < 120);
+  const spit = H.haulouts.find((h) => h.type === 'sand' && Math.hypot(h.x + 200, h.z + 30) < 100);
+  check(reef && spit, `лежбища: ${H.haulouts.map((h) => `${h.id} (${h.spots.length})`).join(', ')}`);
+  check(H.haulouts.every((h) => h.spots.every((p) => p.y > 0.05 && p.y < 1.7)), 'места лежбищ — низко над водой');
+  check(H.haulouts.every((h) => h.spots.every((p) => Math.abs(p.tilt) <= 0.4)), 'места лежбищ пологие');
+}
+
+// тюлени: лежат на гряде днём; от лодки 20 м сползают в воду и ныряют
+const sw = world({ x: -560, z: 10 });
+sw.step(5);
+const hauled = seals(sw).filter((a) => a.st === 'haul');
+check(hauled.length >= 2, `на Западной гряде тюлени лежат (${seals(sw).map((a) => a.st).join(' ')})`);
+if (hauled.length) {
+  const s0 = hauled[0], b = sw.ctx.boat;
+  b.x = s0.x + 20; b.z = s0.z; b.u = 1;
+  sw.step(2);
+  check(s0.st !== 'haul', `тюлень в 20 м от лодки сполз в воду (${s0.st})`);
+  b.x = s0.x + 39; b.z = s0.z;
+  const other = seals(sw).find((a) => a.st === 'haul' && Math.hypot(a.x - b.x, a.z - b.z) > 30);
+  if (other) { sw.step(2); check(other.st === 'haul', 'в 30+ м от лодки лежит дальше'); }
+}
+// все тюлени — в воде или на лежбище, не на суше выше 1.7 м
+let dry = 0;
+sw.step(120, () => { for (const a of seals(sw)) if (!a.hidden && a.y > 1.8) dry++; });
+check(dry === 0, `тюлени не забираются выше лежбищ (кадров: ${dry})`);
+
+// любопытство: стоящая лодка в море у косы — тюлень подходит ближе 15 м; к идущей 4 м/с — нет
+function curiousRun(u) {
+  const w = world({ x: -230, z: -130 });
+  w.step(2);
+  w.ctx.boat.u = u;
+  let min = Infinity;
+  for (let k = 0; k < 4; k++) {
+    w.sim.show('seal');
+    w.step(25, () => { for (const a of seals(w)) if (!a.hidden && (a.st === 'curious')) min = Math.min(min, w.sim.sim.boatDist(a.x, a.z)); });
+  }
+  return min;
+}
+const cStill = curiousRun(0), cFast = curiousRun(4);
+check(cStill < 15, `любопытный тюлень подходит к стоящей лодке (${cStill.toFixed(1)} м)`);
+check(!(cFast < 8), `к идущей 4 м/с не подходит (${cFast === Infinity ? 'не подошёл' : cFast.toFixed(1) + ' м'})`);
 
 // бакланы на Западной гряде
 const cw = world({ x: -640, z: -60 });

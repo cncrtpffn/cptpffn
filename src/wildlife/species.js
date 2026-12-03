@@ -72,12 +72,20 @@ export const SPECIES = {
   },
   seal: {
     kind: 'seal', name: 'тюлень', scale: 1,
+    // лежбище → вода, ныряет надолго, уплывает до 600 м; любопытен к медленной лодке; охотится у кипения
+    beh: {
+      swim: 1.1, fast: 2.6, quota: { reef: 5, sand: 3 }, roam: 600,
+      alert: 40, startle: 22, startleFast: 30, fastBoat: 3,
+      stay: { haul: [90, 300], swim: [60, 200], bottle: [8, 25] }, dive: [40, 150], diveEvery: [15, 50],
+      curious: { dist: 80, maxSpeed: 2.5, chance: 0.3, max: 2, appear: [12, 20], near: [8, 12], look: [5, 12], loops: [2, 5], wary: 60, tooClose: 8 },
+      hunt: { see: 150, under: [8, 20] },
+    },
     poses: {
       haul: { bend: 0.45, look: 0.25, y: 0.2 },
       lie: { bend: 0.05, y: 0.2 },
       crawl: { hz: 1.1, crawl: 0.35, bend: 0.1, y: 0.2 },
-      swim: { hz: 0.6, amp: 0.5, look: 0.7, y: -0.22 },
-      bottle: { pitch: 1.35, look: -0.35, y: -0.6 },
+      swim: { hz: 0.6, amp: 0.5, look: 0.9, pitch: 0.08, y: -0.07 },
+      bottle: { pitch: 1.35, look: -0.35, y: -0.45 },
       dive: { hz: 0.9, amp: 0.7, pitch: -0.45, y: -0.6 },
     },
   },

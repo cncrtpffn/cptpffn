@@ -2,10 +2,12 @@ import { mulberry32 } from './math.js';
 
 // Места живности (docs/changes/wildlife): считаются один раз из поля высот и описания карты, с сидом — та же колония
 // всегда на тех же камнях. Без three и DOM. Поле высот не меняется (Архипелаг и прочие карты не задеты).
-//   hf — buildHeightfield(map): bounds, step, sample(x, z);  ground(x, z) — высота видимой суши (по умолчанию hf.sample);
+//   hf — buildHeightfield(map): bounds, step, sample(x, z);  ground(x, z) — высота видимой суши, меша рельефа
+//   (по умолчанию hf.sample; на меше нет мелких камней поля высот — места только по нему);
 //   buoys — [{ x, z, perch: [lx, ly, lz] | null }] в порядке якорей (якорь n + 1 — буй n, якорь 0 — лодка).
 // Точка посадки (perch): { x, y, z, anchor, lx, ly, lz, by } — anchor −1 — неподвижная (x, y, z), иначе точка
 // (lx, ly, lz) в СК якоря; by — кто сидит. Состояние колоний (n — особей по видам, spooked — «спугнули») живёт прямо в них.
+// Лежбище тюленей (haulout): { id, type: 'reef' | 'sand', x, z, spots: [{ x, y, z, psi (лицом к воде), tilt (по склону), by }], n: {} }.
 
 const CELL = 8; // клетка сетки расстояний до берега, м
 
@@ -125,5 +127,52 @@ export function buildHabitats({ map, hf, buoys = [], seed = 1, ground = hf.sampl
     return d >= 40 && d <= 250 && hf.sample(x, z) < -3;
   }, 120, 60).map(([x, z]) => ({ x, z }));
 
-  return { colonies, schoolSpots, buoyPerches, ground, toLand, toWater, cell: CELL };
+  // лежбища тюленей: низкие пологие камни и песок у самой воды (0.1–1.6 м), вдали от посёлков и причалов (песок 120 м,
+  // камни рифа 60 м), на «косах» —
+  // вокруг много воды. Сначала рифы, потом песок; до 6 лежбищ не ближе 150 м друг к другу, на каждом 3–6 мест через 3 м
+  const reefBoxes = (map.reefs ?? []).map((rf) => {
+    const pts = rf.pts ?? [[rf.x, rf.z]], m = rf.r ?? 12;
+    return [Math.min(...pts.map((q) => q[0])) - m, Math.min(...pts.map((q) => q[1])) - m, Math.max(...pts.map((q) => q[0])) + m, Math.max(...pts.map((q) => q[1])) + m];
+  });
+  const inReef = (x, z) => reefBoxes.some((b) => x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3]);
+  const sites = map.sites ?? [];
+  const wet = (x, z, r) => { let n = 0; for (let a = 0; a < 16; a++) if (ground(x + Math.cos(a * 0.39) * r, z + Math.sin(a * 0.39) * r) < 0) n++; return n / 16; };
+  const lowShore = (x, z) => {
+    const h = ground(x, z);
+    if (h < 0.1 || h > 1.6 || toWater(x, z) > 8) return false;
+    // полого: на песке до ≈17°, на камнях рифа до ≈27° по обеим осям
+    const lim = inReef(x, z) ? 1 : 0.6;
+    if (Math.abs(ground(x + 1, z) - ground(x - 1, z)) > lim || Math.abs(ground(x, z + 1) - ground(x, z - 1)) > lim) return false;
+    const reef = inReef(x, z), away = reef ? 60 : 120;
+    if (sites.some((q) => Math.hypot(q.x - x, q.z - z) < (q.r ?? 40) + away)) return false;
+    return reef || (hf.materialAt?.(x, z) === 1 && wet(x, z, 15) >= 0.55);
+  };
+  const cand = scatter(x0 + size / 2, z0 + size / 2, size / 2, 3, lowShore, 4000, 2.5);
+  cand.sort((a, b) => (inReef(b[0], b[1]) ? 1 : 0) - (inReef(a[0], a[1]) ? 1 : 0));
+  const haulouts = [];
+  for (const [cx, cz] of cand) {
+    if (haulouts.length >= 6) break;
+    if (haulouts.some((h) => Math.hypot(h.x - cx, h.z - cz) < 150)) continue;
+    const pts = [];
+    for (const q of cand) {
+      if (pts.length >= 6) break;
+      if (Math.hypot(q[0] - cx, q[1] - cz) < 22 && pts.every((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) >= 3)) pts.push(q);
+    }
+    if (pts.length < 3) continue;
+    const spots = pts.map(([x, z]) => {
+      // лицом к воде: среднее направление на воду в 6 м
+      let fx = 0, fz = 0;
+      for (let a = 0; a < 16; a++) {
+        const dx = Math.cos(a * 0.39), dz = Math.sin(a * 0.39);
+        if (ground(x + dx * 6, z + dz * 6) < 0) { fx += dx; fz += dz; }
+      }
+      // наклон по склону вдоль тела (нос к воде — вниз), высота — середина тела
+      const psi = Math.atan2(fx, -fz), sx = Math.sin(psi) * 0.7, sz = -Math.cos(psi) * 0.7;
+      const gf = ground(x + sx, z + sz), gb = ground(x - sx, z - sz);
+      return { x, y: Math.max(ground(x, z), (gf + gb) / 2), z, psi, tilt: Math.max(-0.4, Math.min(0.4, Math.atan2(gf - gb, 1.4))), by: null };
+    });
+    haulouts.push({ id: `${inReef(cx, cz) ? 'reef' : 'sand'}@${Math.round(cx)},${Math.round(cz)}`, type: inReef(cx, cz) ? 'reef' : 'sand', x: cx, z: cz, spots, n: {} });
+  }
+
+  return { colonies, schoolSpots, haulouts, buoyPerches, ground, toLand, toWater, cell: CELL };
 }

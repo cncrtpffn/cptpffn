@@ -155,6 +155,7 @@
       { "action": "wildlifeScene", "name": "Сцена у лодки" },
       { "action": "wildlifeSchool", "name": "Косяк впереди" },
       { "action": "wildlifeCormorant", "name": "Баклан рядом" },
+      { "action": "wildlifeSeal", "name": "Тюлень рядом" },
       { "action": "wildlifeReset", "name": "Заново" }
     ] },
     { "id": "Туман", "name": "Туман", "debug": true,
