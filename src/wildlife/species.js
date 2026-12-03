@@ -1,0 +1,73 @@
+// Виды живности (docs/changes/wildlife): размеры, опоры и позы — данные, без функций (JSON-совместимые).
+// Модели — src/scene/wildlife/models.js, анимация — src/scene/wildlife/material.js, раскладка атрибутов — pose.js.
+// Оси модели: вперёд −Z, вверх +Y, правое крыло +X; начало — центр тела; размеры реальные, м.
+//
+// Поза — значения анимации (не заданное = 0):
+//   hz — частота взмахов (у тюленя и рыбки — гребков), Гц; amp — размах, рад (у тюленя и рыбки — доля);
+//   raise — подъём крыльев, рад; crawl — волна ползка тюленя; fold — крылья сложены 0..1; legs — лапы выпущены 0..1;
+//   bend — шея вверх, рад (тюлень — «банан», рыбка — изгиб дугой); look — голова вверх, рад; pitch — тангаж тела, рад
+//   (нос вверх +); y — высота начала модели над опорой (насест, земля, вода), м; у сидящих (fold 1, legs 1) hz и amp — шаги и кивки.
+// stand — высота начала модели над насестом в позе perch: по ней строятся лапы (у баклана — с учётом его pitch).
+
+export const SPECIES = {
+  gull: {
+    kind: 'bird', name: 'чайка', stand: 0.17, scale: 1,
+    poses: {
+      fly: { hz: 2.6, amp: 0.6, raise: 0.12 },
+      glide: { raise: 0.1 },
+      flare: { hz: 3.2, amp: 0.3, raise: 0.75, legs: 0.8, pitch: 0.45 },
+      plunge: { raise: 0.9, fold: 0.5, pitch: -0.9 },
+      perch: { fold: 1, legs: 1, y: 0.17 },
+      swim: { fold: 1, bend: 0.25, y: 0.035 },
+    },
+  },
+  cormorant: {
+    kind: 'bird', name: 'баклан', stand: 0.24, scale: 1,
+    poses: {
+      fly: { hz: 4.6, amp: 0.5, raise: 0.05 },
+      glide: { raise: 0.05 },
+      flare: { hz: 4, amp: 0.3, raise: 0.6, legs: 0.8, pitch: 0.4 },
+      perch: { fold: 1, legs: 1, pitch: 0.7, bend: 0.5, look: -0.55, y: 0.24 },
+      dry: { fold: 0.35, raise: 0.35, legs: 1, pitch: 0.7, bend: 0.45, look: -0.5, y: 0.24 },
+      swim: { fold: 1, bend: 0.9, look: -0.75, y: -0.02 },
+      dive: { fold: 1, pitch: -0.5 },
+    },
+  },
+  swallow: {
+    kind: 'bird', name: 'ласточка', stand: 0.014, scale: 1,
+    poses: {
+      fly: { hz: 9, amp: 0.7, raise: 0.05 },
+      glide: { raise: 0.02 },
+      flare: { hz: 10, amp: 0.4, raise: 0.6, legs: 0.8, pitch: 0.5 },
+      perch: { fold: 1, legs: 1, pitch: 0.15, y: 0.014 },
+    },
+  },
+  crow: {
+    kind: 'bird', name: 'ворона', stand: 0.15, scale: 1,
+    poses: {
+      fly: { hz: 3.4, amp: 0.6, raise: 0.05 },
+      glide: { raise: 0.08 },
+      flare: { hz: 3.6, amp: 0.3, raise: 0.7, legs: 0.8, pitch: 0.45 },
+      perch: { fold: 1, legs: 1, y: 0.15 },
+      walk: { fold: 1, legs: 1, y: 0.15, hz: 2.2, amp: 0.5 },
+    },
+  },
+  seal: {
+    kind: 'seal', name: 'тюлень', scale: 1,
+    poses: {
+      haul: { bend: 0.45, look: 0.25, y: 0.2 },
+      lie: { bend: 0.05, y: 0.2 },
+      crawl: { hz: 1.1, crawl: 0.35, bend: 0.1, y: 0.2 },
+      swim: { hz: 0.6, amp: 0.5, look: 0.7, y: -0.22 },
+      bottle: { pitch: 1.35, look: -0.35, y: -0.6 },
+      dive: { hz: 0.9, amp: 0.7, pitch: -0.45, y: -0.6 },
+    },
+  },
+  fish: {
+    kind: 'fish', name: 'рыбка', scale: 1,
+    poses: {
+      swim: { hz: 4, amp: 0.8 },
+      jump: { hz: 7, amp: 0.5, bend: 0.4 },
+    },
+  },
+};

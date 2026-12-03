@@ -135,6 +135,20 @@
       </ul>
       <p class="params">Параметры: <code>yaw</code>, <code>pitch</code> (°), <code>blink</code> (0..1), <code>views</code> (turn | hero), <code>t</code> (с).</p>
     </section>
+
+    <section class="card">
+      <h3><a class="open" href="src/debug/wildlife-viewer.html">Живность</a></h3>
+      <p>Модели птиц, тюленя и рыбки с анимацией из шейдера: все в ряд рядом с моряком и линейкой 1 м или один вид в четырёх ракурсах.</p>
+      <p class="when">Когда: правишь модели и позы живности (src/scene/wildlife, src/wildlife/species.js).</p>
+      <ul class="links">
+        <li><a href="src/debug/wildlife-viewer.html?sp=gull&amp;views=cycle">?sp=gull&amp;views=cycle</a> <span>— четыре фазы взмаха</span></li>
+        <li><a href="src/debug/wildlife-viewer.html?sp=gull&amp;pose=perch">?sp=gull&amp;pose=perch</a> <span>— чайка сидит</span></li>
+        <li><a href="src/debug/wildlife-viewer.html?sp=cormorant&amp;pose=dry">?sp=cormorant&amp;pose=dry</a> <span>— баклан сушит крылья</span></li>
+        <li><a href="src/debug/wildlife-viewer.html?sp=seal&amp;pose=swim&amp;live=1">?sp=seal&amp;pose=swim&amp;live=1</a> <span>— тюлень плывёт, вживую</span></li>
+      </ul>
+      <p class="params">Параметры: <code>sp</code> (gull | cormorant | swallow | crow | seal | fish | all), <code>pose</code>, <code>t</code> (с), <code>live=1</code>,
+        <code>views</code> (turn | cycle), <code>cam</code>, <code>water</code> (0/1).</p>
+    </section>
   </div>
 
   <h2>Игра с параметрами</h2>

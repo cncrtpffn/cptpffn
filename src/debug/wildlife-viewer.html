@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Wildlife viewer</title>
+  <!-- Стенд моделей живности (docs/changes/wildlife). Открывать с корня проекта: /src/debug/wildlife-viewer.html
+       Параметры URL: sp (gull|cormorant|swallow|crow|seal|fish|all; по умолчанию all — все в ряд рядом с моряком и
+       линейкой 1 м), pose (имя позы из src/wildlife/species.js; по умолчанию fly / haul / swim), t (с), live=1,
+       views (turn — 4 ракурса | cycle — 4 фазы цикла с одного ракурса), cam (x,y,z,tx,ty,tz — вместо первого ракурса),
+       water (0/1 — полупрозрачная вода на уровне 0; по умолчанию у плавающих поз) -->
+  <style>html, body { margin: 0; height: 100%; background: #b9ccd8; overflow: hidden; } canvas { display: block; }
+    .lbl { position: absolute; font: 12px sans-serif; color: #fff; background: #0006; padding: 2px 6px; }
+    #info { position: absolute; right: 0; bottom: 0; font: 12px sans-serif; color: #fff; background: #0008; padding: 4px 8px; }</style>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { SPECIES } from '../wildlife/species.js';
+import { writePose } from '../wildlife/pose.js';
+import { composePose } from '../wildlife/math.js';
+import { buildModel, MODEL_IDS } from '../scene/wildlife/models.js';
+import { createCreatureMesh } from '../scene/wildlife/material.js';
+import { createSailor } from '../scene/sailor.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? parseFloat(q.get(k)) : d);
+const SP = q.get('sp') || 'all';
+const ALL = SP === 'all';
+const T = num('t', 0.1);
+const CYCLE = q.get('views') === 'cycle';
+const DEFAULT_POSE = { bird: 'fly', seal: 'haul', fish: 'swim' };
+const poseOf = (sp, want) => {
+  const s = SPECIES[sp];
+  return want && s.poses[want] ? want : DEFAULT_POSE[s.kind];
+};
+const WET = new Set(['swim', 'bottle', 'dive']);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.setScissorTest(true);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb9ccd8);
+scene.add(new THREE.HemisphereLight(0xdcebf5, 0x6f7a72, 1.3));
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.4);
+sun.position.set(-4, 8, 5);
+scene.add(sun);
+
+// особи: { sp, pose, x, y (опора), z, psi, ph0 }
+const items = [];
+if (ALL) {
+  const W = -Math.PI / 2; // в ряду все смотрят влево (на запад), камера с юга — профиль
+  const row = [['seal', -0.1], ['gull', 1.05], ['cormorant', 1.65], ['crow', 2.25], ['swallow', 2.7], ['fish', 3.05]];
+  for (const [sp, x] of row) {
+    const kind = SPECIES[sp].kind;
+    const pose = poseOf(sp, q.get('pose') ?? (kind === 'bird' ? 'perch' : null));
+    items.push({ sp, pose, x, y: sp === 'fish' ? 0.15 : 0, z: 0, psi: W, ph0: 0 });
+  }
+  [['gull', 0.2], ['cormorant', 1.5], ['crow', 2.7], ['swallow', 3.5]].forEach(([sp, x], i) =>
+    items.push({ sp, pose: 'fly', x, y: 1.25, z: -1.0, psi: W, ph0: i * 1.3 }));
+} else {
+  const pose = poseOf(SP, q.get('pose'));
+  items.push({ sp: SP, pose, x: 0, y: 0, z: 0, psi: 0, ph0: 0 });
+}
+
+// один InstancedMesh на вид
+const meshes = {};
+let info = [];
+for (const sp of MODEL_IDS) {
+  const list = items.filter((it) => it.sp === sp);
+  if (!list.length) continue;
+  const model = buildModel(sp);
+  const mesh = createCreatureMesh(model, list.length);
+  scene.add(mesh);
+  meshes[sp] = { mesh, list, model };
+  info.push(`${SPECIES[sp].name}: ${model.tris} треуг.`);
+}
+window.__wildlife = meshes;
+
+const wet = !ALL && (WET.has(items[0].pose) || SP === 'fish');
+const water = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x3f7f95, transparent: true, opacity: 0.45, roughness: 0.3, depthWrite: false }));
+water.visible = q.has('water') ? num('water', 1) > 0 : wet;
+water.renderOrder = 2;
+scene.add(water);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb8b2a4, roughness: 1 }));
+floor.position.y = water.visible ? -1.2 : 0;
+scene.add(floor);
+
+if (ALL) {
+  // моряк на ящике (сидит: от сиденья до макушки ≈ 1.1 м) и линейка 1 м с делениями по 10 см
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), new THREE.MeshStandardMaterial({ color: 0x8a6a4a }));
+  box.position.set(-2.1, 0.225, 0);
+  scene.add(box);
+  const sailor = createSailor();
+  sailor.group.position.set(-2.1, 0.45, 0);
+  sailor.update(1 / 60, { look: { yaw: 0, pitch: 0 }, blink: 0, t: 0 });
+  scene.add(sailor.group);
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.03), new THREE.MeshStandardMaterial({ color: i % 2 ? 0xffffff : 0xc0392b }));
+    m.position.set(-1.35, 0.05 + i * 0.1, 0);
+    scene.add(m);
+  }
+}
+
+function update(t) {
+  for (const { mesh, list } of Object.values(meshes)) {
+    const pose = mesh.geometry.attributes.aPose, look = mesh.geometry.attributes.aLook;
+    list.forEach((it, i) => {
+      const s = SPECIES[it.sp], P = s.poses[it.pose];
+      const ph = it.ph0 + 2 * Math.PI * (P.hz ?? 0) * t;
+      writePose(s.kind, P, ph, 0, pose.array, look.array, i);
+      const y = it.y + (it.pose === 'fly' || it.pose === 'glide' ? 0 : (P.y ?? 0)) * s.scale;
+      composePose(mesh.instanceMatrix.array, i * 16, it.x, y, it.z, it.psi, P.pitch ?? 0, 0, s.scale);
+    });
+    pose.needsUpdate = look.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ракурсы: [позиция, цель, fov, подпись, сдвиг времени для views=cycle]
+let VIEWS;
+if (ALL) {
+  VIEWS = [
+    [[0.6, 0.75, 4.6], [0.6, 0.55, -0.4], 40, 'все в ряд: профиль (моряк сидит, линейка 1 м)'],
+    [[0.6, 4.2, 3.2], [0.6, 0.5, -0.6], 40, 'сверху спереди'],
+  ];
+} else {
+  const R = meshes[SP].model.geometry.boundingSphere.radius;
+  const fly = SPECIES[SP].kind === 'bird' && !SPECIES[SP].poses[items[0].pose].fold;
+  const c = [0, R * 0.3, 0];
+  const at = (d) => [c[0] + R * d[0], c[1] + R * d[1], c[2] + R * d[2]];
+  if (CYCLE) {
+    const hz = SPECIES[SP].poses[items[0].pose].hz || 1;
+    VIEWS = [0, 1, 2, 3].map((k) => [at([2.0, 0.6, -2.6]), c, 30, `фаза ${k * 90}°`, k / (4 * hz)]);
+  } else {
+    VIEWS = [
+      [at([2.0, 0.9, -2.6]), c, 30, '3/4 спереди'],
+      [at([3.4, 0.2, 0]), c, 30, 'сбоку'],
+      [at([0.001, 3.6, 0.5]), c, 30, 'сверху (нос вверху кадра)'],
+      fly ? [at([-2.2, -1.3, 2.4]), c, 30, '3/4 сзади снизу'] : [at([-2.2, 1.3, 2.6]), c, 30, '3/4 сзади'],
+    ];
+  }
+}
+if (q.has('cam')) { const v = q.get('cam').split(',').map(Number); VIEWS[0] = [v.slice(0, 3), v.slice(3, 6), 40, 'cam']; }
+const cams = VIEWS.map(([p, t, fov]) => { const c = new THREE.PerspectiveCamera(fov, 1, 0.02, 200); c.position.set(...p); c.lookAt(...t); return c; });
+const grid = (i) => (ALL ? { x: 0, y: i ? 0 : 0.5, w: 1, h: 0.5 } : { x: (i % 2) * 0.5, y: i > 1 ? 0 : 0.5, w: 0.5, h: 0.5 });
+VIEWS.forEach(([, , , name], i) => {
+  const g = grid(i), d = document.createElement('div');
+  d.className = 'lbl'; d.textContent = name;
+  d.style.left = g.x * 100 + '%'; d.style.top = (1 - g.y - g.h) * 100 + '%';
+  document.body.appendChild(d);
+});
+const label = () => {
+  const poses = ALL ? '' : ` · поза ${items[0].pose}`;
+  document.getElementById('info').textContent = `${info.join(' · ')}${poses} · t = ${T.toFixed(2)} с`;
+};
+
+function render(t) {
+  cams.forEach((c, i) => {
+    update(t + (VIEWS[i][4] ?? 0));
+    const g = grid(i), W = innerWidth, H = innerHeight;
+    c.aspect = (g.w * W) / (g.h * H); c.updateProjectionMatrix();
+    renderer.setViewport(g.x * W, g.y * H, g.w * W, g.h * H); renderer.setScissor(g.x * W, g.y * H, g.w * W, g.h * H);
+    renderer.render(scene, c);
+  });
+}
+label();
+render(T);
+if (q.get('live') === '1') {
+  const t0 = performance.now() / 1000 - T;
+  const loop = () => { render(performance.now() / 1000 - t0); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); render(T); });
+</script>
+</body>
+</html>
