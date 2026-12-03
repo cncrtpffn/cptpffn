@@ -201,6 +201,8 @@ const water = critical('water', t('feat.water'), () => createWater(waves, {
 }));
 // второй рендер дорог: на телефонах и планшетах отражение объектов по умолчанию выключено
 water.reflection.objects = !isTouchDevice() && !planar.failed;
+// тень на воде (два прохода по карте теней на каждый пиксель воды) на них тоже выключена; галка в панели «Вода» остаётся
+water.settings.shadow = !isTouchDevice();
 scene.add(water.mesh, water.far);
 loading.step('boat');
 await loading.frame();
