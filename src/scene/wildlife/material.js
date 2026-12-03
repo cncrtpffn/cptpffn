@@ -102,3 +102,25 @@ export function createCreatureMesh(model, max) {
   mesh.frustumCulled = false;
   return mesh;
 }
+
+// Кольца на воде от рыбы и нырков: плоские, Lambert (нормаль вверх — в сумерках темнеют вместе с водой), прозрачные
+// без записи глубины; прозрачность — атрибут инстанса aAlpha.
+export function createRingMesh(geometry, max) {
+  const alpha = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aAlpha', alpha);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xe8f0f2, transparent: true, depthWrite: false });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aAlpha;\nvarying float vAlpha;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlpha = aAlpha;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vAlpha;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vAlpha;');
+  };
+  mat.customProgramCacheKey = () => 'wildlife-ring';
+  const mesh = new THREE.InstancedMesh(geometry, mat, max);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}

@@ -80,7 +80,7 @@ export function createParticles({ scale = 1, maxDrops = 1500, maxMist = 1200 } =
   fade.setUsage(THREE.DynamicDrawUsage);
   minSize.setUsage(THREE.DynamicDrawUsage);
 
-  const settings = { enabled: true, strength: 1, bow: true, shore: true, crest: true };
+  const settings = { enabled: true, strength: 1, bow: true, shore: true, crest: true, fauna: true };
   const stats = { drops: 0, mist: 0, lod: 0, ms: 0 };
   const sky = new THREE.Color();
 

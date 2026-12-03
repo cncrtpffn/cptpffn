@@ -2,6 +2,8 @@ import { SPECIES } from './species.js';
 import { writePose } from './pose.js';
 import { composePose, mulberry32, smoothstep, clamp, wrapPi } from './math.js';
 import { BIRDS } from './birds.js';
+import { fish, release } from './fish.js';
+import { SCHOOL } from './species.js';
 
 // Ядро живности (docs/changes/wildlife): пулы особей, активация вокруг лодки, решения и движение, запись поз прямо
 // в массивы InstancedMesh. Без three и DOM; случайность — только из сида.
@@ -14,12 +16,13 @@ import { BIRDS } from './birds.js';
 // ctx (один объект, сцена обновляет поля каждый кадр):
 //   boat { x, y, z, psi, u, heel, capsized }, wind { dir (откуда), speed }, sunElev (рад),
 //   cam { x, y, z, fx, fy, fz } (позиция и направление взгляда), anchors (Float32Array матриц 4×4: 0 — лодка, n + 1 — буй n),
-//   surface(x, z) — высота воды, ground(x, z) — высота суши.
+//   surface(x, z) — высота воды, ground(x, z) — высота суши, seaH — значимая высота волны (гасит кольца).
 // Особь — объект с одинаковыми полями (см. agent()); состояние st и его логика — в модуле вида (birds.js).
 
 const DEG = Math.PI / 180;
 const POSE_KEYS = ['hz', 'amp', 'raise', 'crawl', 'fold', 'legs', 'bend', 'look', 'pitch', 'y'];
-const BEHAVIORS = { ...BIRDS };
+const BEHAVIORS = { ...BIRDS, fish };
+const NOT_AGENTS = new Set(['ring', 'school']);
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 function agent(sp) {
@@ -28,19 +31,24 @@ function agent(sp) {
     phase: 0, yaw: 0, yawT: 0, pose: Object.fromEntries(POSE_KEYS.map((k) => [k, 0])), target: null, rate: 3,
     grow: 1, size: 1, tint: [1, 1, 1], k: 0, home: null, perch: null, tx: 0, ty: 0, tz: 0,
     cx: 0, cz: 0, r: 20, h: 15, dir: 1, theta: 0, until: 0, flap: 0, side: 0, surfAge: 0, sy: 0, next: '',
+    vx: 0, vz: 0, hidden: false, school: null, sub: 0, dive: 0,
   };
 }
 
 export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, density = 1 }) {
   const rng = mulberry32(seed >>> 0 || 1);
   const pools = {}, bound = {}, count = {};
-  for (const sp in caps) { pools[sp] = Array.from({ length: caps[sp] }, () => agent(sp)); count[sp] = 0; }
+  for (const sp in caps) { if (NOT_AGENTS.has(sp)) continue; pools[sp] = Array.from({ length: caps[sp] }, () => agent(sp)); count[sp] = 0; }
+  // кольца на воде (от рыбы, нырков) и косяки — не особи: свои пулы
+  const rings = Array.from({ length: caps.ring ?? 0 }, () => ({ on: false, x: 0, y: 0, z: 0, t: 0, life: 1, size: 1, grow: 0.7, age: 0 }));
+  count.ring = 0;
+  const schools = Array.from({ length: caps.school ?? 0 }, () => fish.newSchool());
   const events = { n: 0, list: Array.from({ length: 64 }, () => ({ type: '', sp: '', x: 0, y: 0, z: 0 })) };
   const stats = { ms: 0, active: 0, thinks: 0 };
   let popTimer = 0, budget = 0;
 
   const sim = {
-    habitats, pools, count, events, stats, radius, density, rng,
+    habitats, pools, count, events, stats, radius, density, rng, schools, ringFade: 1,
     time: 0, initial: true, day: 1, fly: 1, dusk: 0, ctx: null, slack: 60,
     rand: (a, b) => a + (b - a) * rng(),
     emit(type, sp, x, y, z) {
@@ -54,7 +62,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     spawn(sp) {
       const a = pools[sp].find((p) => !p.on);
       if (!a) return null;
-      a.on = true; a.st = ''; a.t = 0; a.think = rng() * 0.5; a.grow = sim.initial ? 1 : 0;
+      a.on = true; a.st = ''; a.t = 0; a.hidden = false; a.school = null; a.sub = 0; a.vx = a.vz = 0; a.think = rng() * 0.5; a.grow = sim.initial ? 1 : 0;
       a.k = rng(); a.size = 0.92 + 0.16 * rng(); a.phase = rng() * 6.28; a.yaw = a.yawT = 0;
       a.home = null; a.perch = null; a.v = 0; a.vy = 0; a.pitch = a.roll = 0; a.flap = 0; a.surfAge = 0;
       a.tint[0] = a.tint[1] = a.tint[2] = 1;
@@ -63,7 +71,16 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     kill(a) {
       if (a.perch && a.perch.by === a) a.perch.by = null;
       if (a.home?.n) a.home.n[a.sp]--;
+      if (a.school) release(a);
       a.on = false; a.perch = null; a.home = null;
+    },
+    // кольцо на воде: size — множитель радиуса; гаснет при волне (ringFade)
+    addRing(x, y, z, size = 1) {
+      if (sim.ringFade <= 0.01) return;
+      const r = rings.find((q) => !q.on);
+      if (!r) return;
+      r.on = true; r.x = x; r.y = y; r.z = z; r.t = 0; r.age = 0; r.size = size;
+      r.life = sim.rand(SCHOOL.ring.life[0], SCHOOL.ring.life[1]); r.grow = sim.rand(SCHOOL.ring.grow[0], SCHOOL.ring.grow[1]);
     },
     setPose(a, name, rate = 3) { a.target = SPECIES[a.sp].poses[name]; a.rate = rate; },
     snapPose(a, name) {
@@ -108,7 +125,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       a.vy += (vy - a.vy) * Math.min(1, dt * 3);
       a.y += a.vy * dt;
       a.pitch += (Math.atan2(a.vy, Math.max(2, a.v)) * 0.7 - a.pitch) * Math.min(1, dt * 4);
-      if (floorOn) { const f = sim.floor(a.x, a.z, a.psi); if (a.y < f) a.y += (f - a.y) * Math.min(1, dt * 3); }
+      if (floorOn) { const f = sim.floor(a.x, a.z, a.psi); if (a.y < f) a.y += (f - a.y) * Math.min(1, dt * 6); }
       sim.avoid(a, sim.ctx.boat.x, sim.ctx.boat.y + 4.5, sim.ctx.boat.z, 6);
       sim.avoid(a, sim.ctx.cam.x, sim.ctx.cam.y, sim.ctx.cam.z, 6);
     },
@@ -132,7 +149,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       if (!b) continue;
       let n = 0;
       for (const a of pools[sp]) {
-        if (!a.on) continue;
+        if (!a.on || a.hidden) continue;
         writePose(s.kind, a.pose, a.phase, a.yaw, b.pose, b.look, n);
         const g = a.grow < 1 ? a.grow * a.grow * (3 - 2 * a.grow) : 1;
         composePose(b.matrix, n * 16, a.x, a.y + a.pose.y * s.scale * a.size, a.z, a.psi, a.pitch + a.pose.pitch, a.roll, s.scale * a.size * g);
@@ -142,6 +159,18 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       count[sp] = n; active += n;
     }
     stats.active = active;
+    const b = bound.ring;
+    let n = 0;
+    if (b) {
+      for (const r of rings) {
+        if (!r.on) continue;
+        const rad = (SCHOOL.ring.r0 + r.grow * r.t) * r.size, k = r.t / r.life;
+        composePose(b.matrix, n * 16, r.x, r.y + 0.03, r.z, 0, 0, 0, rad);
+        b.alpha[n] = (1 - k) * (1 - 0.5 * k) * 0.9 * sim.ringFade;
+        n++;
+      }
+    }
+    count.ring = n;
   }
 
   function update(dt, ctx) {
@@ -156,8 +185,18 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     popTimer -= dt;
     if (sim.initial || popTimer <= 0) {
       popTimer = 1;
+      const R = sim.radius + sim.slack;
+      for (const c of habitats.colonies) c.near = Math.hypot(c.x - ctx.boat.x, c.z - ctx.boat.z) < R;
       for (const sp in pools) BEHAVIORS[sp]?.populate(sim, ctx);
     }
+    sim.ringFade = 1 - smoothstep(SCHOOL.ring.seaFade[0], SCHOOL.ring.seaFade[1], ctx.seaH ?? 0);
+    for (const r of rings) {
+      if (!r.on) continue;
+      r.t += dt;
+      if (r.t > r.life) { r.on = false; continue; }
+      if (++r.age % 8 === 0 && sim.boatDist(r.x, r.z) < 216) r.y = ctx.surface(r.x, r.z);
+    }
+    for (const sp in pools) BEHAVIORS[sp]?.tick?.(sim, dt, ctx);
     budget = 24; stats.thinks = 0;
     for (const sp in pools) {
       const B = BEHAVIORS[sp];
@@ -191,6 +230,9 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       for (const sp in pools) for (const a of pools[sp]) if (a.on) sim.kill(a);
       for (const c of habitats.colonies) { c.n = {}; c.spooked = 0; }
       for (const c of habitats.colonies) for (const p of c.perches) p.by = null;
+      for (const p of habitats.buoyPerches) p.by = null;
+      for (const r of rings) r.on = false;
+      for (const s of schools) s.on = false;
       sim.initial = true;
     },
   };

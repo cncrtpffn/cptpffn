@@ -144,7 +144,8 @@
       { "obj": "particles", "key": "strength", "min": 0, "max": 2, "step": 0.05, "name": "Сила" },
       { "obj": "particles", "key": "bow", "name": "От носа" },
       { "obj": "particles", "key": "shore", "name": "Прибой и скалы" },
-      { "obj": "particles", "key": "crest", "name": "Срыв гребней" }
+      { "obj": "particles", "key": "crest", "name": "Срыв гребней" },
+      { "obj": "particles", "key": "fauna", "name": "Живность", "note": "всплески от рыбы, нырков птиц и тюленей" }
     ] },
     { "id": "Живность", "name": "Живность", "debug": true, "items": [
       { "obj": "wildlife", "key": "enabled", "name": "Живность" },
@@ -152,6 +153,8 @@
       { "obj": "wildlife", "key": "perches", "name": "Места", "note": "красные — посадка, синие — вода у колоний, жёлтые — центры кругов" },
       { "obj": "wildlifeStats", "key": "counts", "name": "Сейчас", "listen": true, "disabled": true },
       { "action": "wildlifeScene", "name": "Сцена у лодки" },
+      { "action": "wildlifeSchool", "name": "Косяк впереди" },
+      { "action": "wildlifeCormorant", "name": "Баклан рядом" },
       { "action": "wildlifeReset", "name": "Заново" }
     ] },
     { "id": "Туман", "name": "Туман", "debug": true,

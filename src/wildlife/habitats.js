@@ -118,5 +118,12 @@ export function buildHabitats({ map, hf, buoys = [], seed = 1, ground = hf.sampl
     });
   }
 
-  return { colonies, buoyPerches, ground, toLand, toWater, cell: CELL };
+  // где бродят косяки: 40–250 м от берега (у отмелей и рифов — тоже), не мельче 3 м
+  const half = size / 2 + x0;
+  const schoolSpots = scatter(half, z0 + size / 2, size / 2, 20, (x, z) => {
+    const d = toLand(x, z);
+    return d >= 40 && d <= 250 && hf.sample(x, z) < -3;
+  }, 120, 60).map(([x, z]) => ({ x, z }));
+
+  return { colonies, schoolSpots, buoyPerches, ground, toLand, toWater, cell: CELL };
 }

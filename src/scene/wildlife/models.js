@@ -368,4 +368,4 @@ export function buildModel(sp) {
 }
 
 // Кольцо на воде от рыбы: плоское, нормаль вверх (меш и прозрачность — в шаге 3)
-export const ringGeometry = () => new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2);
+export const ringGeometry = () => new THREE.RingGeometry(0.72, 1, 24).rotateX(-Math.PI / 2);

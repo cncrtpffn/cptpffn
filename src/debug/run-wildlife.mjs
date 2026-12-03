@@ -23,9 +23,10 @@ for (const c of H.colonies) out(`  ${c.type.padEnd(10)} ${c.id.padEnd(14)} ме�
 // мир для прогона: лодка, ветер, солнце, камера над лодкой
 function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = {}) {
   const habitats = hab();
-  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull }, radius: 350, seed });
+  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
   const arrays = { matrix: new Float32Array(caps.gull * 16), pose: new Float32Array(caps.gull * 4), look: new Float32Array(caps.gull * 4), color: new Float32Array(caps.gull * 3) };
   sim.bind('gull', arrays);
+  sim.bind('ring', { matrix: new Float32Array(caps.ring * 16), alpha: new Float32Array(caps.ring) });
   const anchors = new Float32Array((1 + buoys.length) * 16);
   const ident = (o, tx, ty, tz) => { anchors.fill(0, o, o + 16); anchors[o] = anchors[o + 5] = anchors[o + 10] = anchors[o + 15] = 1; anchors[o + 12] = tx; anchors[o + 13] = ty; anchors[o + 14] = tz; };
   buoys.forEach((b, n) => ident((n + 1) * 16, b.x, 0, b.z));
@@ -44,7 +45,8 @@ function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = 
   return { sim, ctx, step, arrays, habitats };
 }
 const gulls = (w) => w.sim.pools.gull.filter((a) => a.on);
-const flying = (w) => gulls(w).filter((a) => ['soar', 'transit', 'follow'].includes(a.st));
+const flying = (w) => gulls(w).filter((a) => ['soar', 'transit', 'follow', 'feed'].includes(a.st));
+const corms = (w) => w.sim.pools.cormorant.filter((a) => a.on);
 
 // места
 const port = H.colonies.find((c) => c.type === 'port');
@@ -64,14 +66,16 @@ const w = world();
 let below = 0, minAbove = Infinity;
 w.step(90, () => {
   for (const a of flying(w)) {
-    // заход на посадку к камню или на воду — законно ниже «пола»
+    // заход на посадку к камню или на воду и нырок к косяку — законно ниже «пола»
+    if (a.st === 'feed' && a.sub) continue;
+    if (a.t < 1.5 && a.st !== 'soar') continue; // только что взлетела с камня или воды
     if (a.st === 'transit' && a.next !== 'soar') {
       const tx = a.next === 'perch' ? a.perch.x : a.tx, tz = a.next === 'perch' ? a.perch.z : a.tz;
       if (Math.hypot(tx - a.x, tz - a.z) < 20) continue;
     }
     const g = hf.sample(a.x, a.z), floor = g > 0 ? g + 1.5 : -0.5;
     minAbove = Math.min(minAbove, a.y - floor);
-    if (a.y < floor) below++;
+    if (a.y < floor) { if (!below) out(`  ниже: ${a.st} next=${a.next} sub=${a.sub} y=${a.y.toFixed(2)} g=${g.toFixed(2)} at ${a.x.toFixed(0)},${a.z.toFixed(0)}`); below++; }
   }
 });
 check(gulls(w).length >= 5, `у старта есть чайки (${gulls(w).length}, летят ${flying(w).length})`);
@@ -96,12 +100,45 @@ f.step(150, (ctx) => {
 });
 check(maxF >= 1 && maxF <= 5, `за лодкой у порта идут чайки (до ${maxF}, не больше 5)`);
 
-// ночь: e = −8° — через минуту никто не летает
-const n = world({ elev: -8 });
+// ночь: e = −8° — через минуту никто не летает (у Западной гряды — и бакланы)
+const n = world({ elev: -8, x: -640, z: -60 });
 n.step(5);
 const n0 = gulls(n).length;
 n.step(60);
 check(n0 > 0 && flying(n).length === 0, `ночью чайки сидят (${gulls(n).length}), летящих ${flying(n).length}`);
+check(corms(n).length > 0 && corms(n).every((a) => a.st !== 'transit'), `ночью бакланы не летают (${corms(n).map((a) => a.st).join(' ')})`);
+
+// бакланы на Западной гряде
+const cw = world({ x: -640, z: -60 });
+cw.step(30);
+check(corms(cw).length >= 4, `у Западной гряды бакланы (${corms(cw).length}: ${corms(cw).map((a) => a.st).join(' ')})`);
+
+// кипение косяка: хищники в пределах лимитов, кольца, прыжки; лодка ближе 12 м — рассыпается
+const bw = world({ x: -560, z: 10 });
+bw.step(3);
+bw.sim.show('school');
+let maxG = 0, maxC = 0, maxRings = 0, jumps = 0;
+const sc = bw.sim.sim.schools.find((q) => q.on && q.st === 'boil');
+bw.step(40, () => {
+  for (const q of bw.sim.sim.schools) {
+    maxG = Math.max(maxG, gulls(bw).filter((a) => a.st === 'feed' && a.school === q).length);
+    maxC = Math.max(maxC, corms(bw).filter((a) => a.school === q).length);
+  }
+  maxRings = Math.max(maxRings, bw.sim.count.ring);
+  jumps += bw.sim.events.list.slice(0, bw.sim.events.n).filter((e) => e.sp === 'fish' && e.type === 'splash').length;
+});
+check(maxG >= 2 && maxG <= 10, `чайки кормятся у кипения (до ${maxG} у одного косяка, лимит 10)`);
+check(maxC <= 3, `бакланов у кипения не больше 3 (${maxC})`);
+check(maxRings > 3 && jumps > 10, `кольца (до ${maxRings}) и всплески рыбок (${jumps})`);
+if (sc && sc.st === 'boil') {
+  bw.ctx.boat.x = sc.x + 5; bw.ctx.boat.z = sc.z;
+  bw.step(1);
+  check(sc.st === 'roam', 'косяк рассыпается от лодки в 5 м');
+} else check(true, 'косяк уже рассыпался сам (толпа или время)');
+bw.ctx.seaH = 2;
+bw.sim.show('school');
+bw.step(5);
+check(bw.sim.count.ring === 0, 'при волне 2 м колец нет');
 
 // день → ночь: севшие за минуту
 const dn = world();

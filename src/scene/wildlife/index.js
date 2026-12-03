@@ -2,25 +2,25 @@ import * as THREE from 'three';
 import { createWildlifeSim } from '../../wildlife/sim.js';
 import { buildHabitats } from '../../wildlife/habitats.js';
 import { CAPS, SPECIES } from '../../wildlife/species.js';
-import { buildModel } from './models.js';
-import { createCreatureMesh } from './material.js';
+import { buildModel, ringGeometry } from './models.js';
+import { createCreatureMesh, createRingMesh } from './material.js';
 import { markBoatStencil } from '../boat-compass.js';
 import { BUOY_PERCH } from '../environment.js';
 
 // Живность в сцене (docs/changes/wildlife): меши видов (по InstancedMesh на вид), связь с ядром src/wildlife,
 // контекст кадра (лодка, ветер, солнце, камера, якоря, вода). Без теней и без отражения; компас у лодки не рисуется
 // поверх птицы (стенсил лодки).
-//   createWildlife({ map, world, waves, water, boatMesh, buoyDefs, buoyGroups, touch, seed })
+//   createWildlife({ map, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups, touch, seed })
 //   → { meshes, settings, stats, update(dt, { boat, wind, env, camera }), show(kind), reset() }
 
-const SPECIES_ON = ['gull']; // виды по шагам задачи
+const SPECIES_ON = ['gull', 'cormorant', 'fish']; // виды по шагам задачи
 
-export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, buoyGroups, touch = false, seed = 1 }) {
+export function createWildlife({ map, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups, touch = false, seed = 1 }) {
   const ground = world.terrain.userData.heightAt ?? world.hf.sample;
   const buoys = buoyDefs.map((d) => ({ x: d.x, z: d.z, perch: BUOY_PERCH[d.kind ?? 'regatta'] ?? null }));
   const habitats = buildHabitats({ map, hf: world.hf, buoys, seed, ground: (x, z) => Math.max(world.hf.sample(x, z), ground(x, z) ?? -50) });
   const capsAll = touch ? CAPS.touch : CAPS.desktop;
-  const caps = Object.fromEntries(SPECIES_ON.map((sp) => [sp, capsAll[sp]]));
+  const caps = { ...Object.fromEntries(SPECIES_ON.map((sp) => [sp, capsAll[sp]])), ring: capsAll.ring, school: capsAll.school };
   const radius = touch ? 250 : 350;
   const core = createWildlifeSim({ habitats, caps, radius, seed });
 
@@ -34,6 +34,12 @@ export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, b
     core.bind(sp, { matrix: mesh.instanceMatrix.array, pose: g.aPose.array, look: g.aLook.array, color: mesh.instanceColor.array });
     meshes.push(mesh); bySp[sp] = mesh;
   }
+
+  const rings = createRingMesh(ringGeometry(), caps.ring);
+  rings.name = 'wildlife-rings';
+  rings.count = 0;
+  core.bind('ring', { matrix: rings.instanceMatrix.array, alpha: rings.geometry.attributes.aAlpha.array });
+  meshes.push(rings);
 
   // отладка: места посадки (красные), вода у колоний (синие), центры колоний (жёлтые)
   const marks = [];
@@ -57,8 +63,24 @@ export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, b
   const surface = (x, z) => { const e = water.edgeAt(x, z); return waves.heightAt(x, z) * e - 0.08 * (1 - e); };
   const ctx = {
     boat: { x: 0, y: 0, z: 0, psi: 0, u: 0, heel: 0, capsized: false }, wind: { dir: 0, speed: 0 }, sunElev: 0,
-    cam: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1 }, anchors, surface, ground: habitats.ground,
+    cam: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1 }, anchors, surface, ground: habitats.ground, seaH: 0,
   };
+  // всплески от рыбы, нырков и посадок на воду — капли общей системы частиц (источник fauna)
+  const SPLASH = { fish: [5, 0.6, 1.6], gull: [12, 1.2, 2.6], cormorant: [9, 1, 2.2], seal: [16, 1.4, 2.8] };
+  function splashes() {
+    const k = particles?.amount?.('fauna') ?? 0;
+    if (!k) return;
+    for (let i = 0; i < core.events.n; i++) {
+      const e = core.events.list[i];
+      if (e.type !== 'splash' && e.type !== 'dive') continue;
+      const [n, spread, up] = SPLASH[e.sp] ?? SPLASH.fish;
+      for (let j = Math.round(n * k * (e.type === 'dive' ? 0.6 : 1)); j > 0; j--) {
+        const a = Math.random() * 6.28, r = Math.random() * spread;
+        particles.drop.emit(e.x, e.y + 0.05, e.z, Math.cos(a) * r, up * (0.6 + Math.random() * 0.6), Math.sin(a) * r,
+          0.6 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
+      }
+    }
+  }
   let lastX = NaN, lastZ = NaN, pendingShow = null, statT = 0;
 
   function update(dt, { boat, wind, env, camera }) {
@@ -69,7 +91,7 @@ export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, b
     lastX = boat.x; lastZ = boat.z;
     const b = ctx.boat;
     b.x = boat.x; b.y = boat.y; b.z = boat.z; b.psi = boat.psi; b.u = boat.u; b.heel = boat.phi; b.capsized = !!boat.capsized;
-    ctx.wind.dir = wind.dir; ctx.wind.speed = wind.speed;
+    ctx.wind.dir = wind.dir; ctx.wind.speed = wind.speed; ctx.seaH = waves.sigHeight;
     ctx.sunElev = Math.asin(THREE.MathUtils.clamp(env.sunDir.y, -1, 1));
     camera.getWorldDirection(fwd);
     Object.assign(ctx.cam, { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: fwd.x, fy: fwd.y, fz: fwd.z });
@@ -79,6 +101,9 @@ export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, b
     if (pendingShow && dt > 0) { core.update(1 / 60, ctx); core.show(pendingShow); pendingShow = null; }
     core.update(dt, ctx);
     if (dt > 0) {
+      splashes();
+      rings.count = core.count.ring; rings.visible = rings.count > 0;
+      if (rings.count) { rings.instanceMatrix.needsUpdate = true; rings.geometry.attributes.aAlpha.needsUpdate = true; }
       for (const sp of SPECIES_ON) {
         const m = bySp[sp], n = core.count[sp];
         m.count = n; m.visible = n > 0;
@@ -91,7 +116,8 @@ export function createWildlife({ map, world, waves, water, boatMesh, buoyDefs, b
     statT -= dt;
     if (statT <= 0) {
       statT = 0.5;
-      stats.counts = `${SPECIES_ON.map((sp) => `${SPECIES[sp].name} ${core.count[sp]}`).join(', ')} · ${stats.ms.toFixed(2)} мс`;
+      const boil = core.sim.schools.filter((q) => q.on && q.st === 'boil').length;
+      stats.counts = `${SPECIES_ON.map((sp) => `${SPECIES[sp].name} ${core.count[sp]}`).join(', ')}, кипит ${boil} · ${stats.ms.toFixed(2)} мс`;
     }
   }
 

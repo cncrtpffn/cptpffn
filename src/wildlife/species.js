@@ -19,6 +19,8 @@ export const SPECIES = {
       stay: { perch: [30, 120], raft: [30, 120], soar: [15, 50] },
       share: { soar: 0.5, perch: 0.3, raft: 0.2 },
       follow: { max: 2, maxPort: 5, portDist: 300, back: [8, 16], up: [5, 10], time: [40, 150], chance: 0.25, minSpeed: 1.5 },
+      // у кипения: круг 4–10 м на высоте 5–10 м, нырки к воде; замечает с 300 м
+      feed: { see: 300, r: [4, 10], up: [5, 10], dive: [3, 9] },
     },
     poses: {
       fly: { hz: 2.6, amp: 0.6, raise: 0.12 },
@@ -31,6 +33,14 @@ export const SPECIES = {
   },
   cormorant: {
     kind: 'bird', name: 'баклан', stand: 0.24, scale: 1,
+    // летает низко (1–3 м) и прямо, без планирования; на воде ныряет; после нырков сушит крылья
+    beh: {
+      speed: 13, turn: 1.0, low: [1, 3],
+      startle: { perch: 18, swim: 15 }, flee: [60, 150],
+      under: [15, 40], underBoil: [6, 14], surface: [10, 30], diveEvery: [6, 18],
+      stay: { perch: [60, 180], swim: [40, 120] }, dry: [30, 120],
+      quota: { reef: 6, lighthouse: 2, landing: 1 }, see: 200,
+    },
     poses: {
       fly: { hz: 4.6, amp: 0.5, raise: 0.05 },
       glide: { raise: 0.05 },
@@ -80,8 +90,16 @@ export const SPECIES = {
   },
 };
 
+// Косяк мелкой рыбы: невидимо бродит, потом «кипит» у поверхности — кольца, прыжки рыбок — и рассыпается.
+// slots — сколько хищников каждого вида кормится у одного кипения
+export const SCHOOL = {
+  roam: [40, 120], boil: [30, 90], move: [60, 150], jumps: [2, 6], rings: [3, 8],
+  slots: { gull: 10, cormorant: 3, seal: 2 }, scare: 12, crowd: 8, crowdTime: 20,
+  ring: { life: [1.6, 2.8], r0: 0.2, grow: [0.7, 1.2], seaFade: [0.8, 1.5] },
+};
+
 // Лимиты особей на вид: десктоп / тач (на таче вдвое меньше)
 export const CAPS = {
-  desktop: { gull: 40, cormorant: 10, swallow: 18, crow: 12, seal: 10, fish: 24 },
-  touch: { gull: 20, cormorant: 5, swallow: 10, crow: 6, seal: 5, fish: 12 },
+  desktop: { gull: 40, cormorant: 10, swallow: 18, crow: 12, seal: 10, fish: 24, ring: 40, school: 3 },
+  touch: { gull: 20, cormorant: 5, swallow: 10, crow: 6, seal: 5, fish: 12, ring: 20, school: 2 },
 };

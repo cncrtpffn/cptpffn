@@ -219,7 +219,7 @@ const bowl = P.bowl ? createTestBowls(Math.max(1, Math.round(P.bowl)), startBoat
 if (bowl) scene.add(...bowl.objects);
 // брызги: общая система частиц и эмиттеры; на таче частиц вдвое меньше
 const particles = optional('particles', t('feat.particles'), () => createParticles({ scale: isTouchDevice() ? 0.5 : 1 }), () => ({
-  meshes: [], settings: { enabled: false, strength: 1, bow: true, shore: true, crest: true },
+  meshes: [], settings: { enabled: false, strength: 1, bow: true, shore: true, crest: true, fauna: true },
   update() {}, clear() {}, stats: { drops: 0, mist: 0, lod: 0, ms: 0 }, failed: true,
 }));
 if (particles.meshes.length) scene.add(...particles.meshes);
@@ -237,7 +237,7 @@ const wildlifeOn = 'wildlife' in P ? P.wildlife !== '0' : !!MAP.wildlife && !P.s
 const noWildlife = () => ({ meshes: [], settings: { enabled: false, density: 1, perches: false }, stats: { ms: 0, counts: '' },
   update() {}, show() {}, reset() {} });
 const wildlife = wildlifeOn
-  ? optional('wildlife', t('feat.wildlife'), () => createWildlife({ map: MAP, world, waves, water, boatMesh, buoyDefs, buoyGroups: env.buoys,
+  ? optional('wildlife', t('feat.wildlife'), () => createWildlife({ map: MAP, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups: env.buoys,
     touch: isTouchDevice(), seed: MAP.seed ?? 1 }), noWildlife)
   : noWildlife();
 if (wildlife.meshes.length) scene.add(...wildlife.meshes);
