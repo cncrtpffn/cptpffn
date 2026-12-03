@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAX_COMP } from '../physics/waves.js';
-import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL } from './water-fx.js';
+import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, WAKE_POINTS, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL } from './water-fx.js';
 import { wrapPi } from '../physics/wind.js';
 import { SKY_UNIFORMS_GLSL, SKY_COLOR_GLSL } from './sky.js';
 
@@ -67,17 +67,17 @@ const WAVE_NORMAL_GLSL = `
     float kMod = 6.2831853 / max(uRippleModMin, 1e-3);
     for (int i = 0; i < ${MAX_COMP}; i++) {
       if (i >= uWaveCount) break;
-      float fade = 1.0 - smoothstep(1.0, 3.0, uWaveK[i] * fw);
-      float wa = uWaveK[i] * uWaveA[i] * fade;
+      float fade = 1.0 - smoothstep(1.0, 3.0, uWave[i].z * fw);
+      float wa = uWave[i].z * uWaveAQ[i].x * fade;
       if (wa == 0.0) continue;
-      float th = uWaveK[i] * dot(uWaveDir[i], vWaveP) - uWavePhase[i];
+      float th = uWave[i].z * dot(uWave[i].xy, vWaveP) - uWave[i].w;
       float c = cos(th), s = sin(th);
-      nd.xz += uWaveDir[i] * wa * c;
-      nd.y += uWaveQ[i] * wa * s;
-      if (uWaveK[i] <= kMod) {
-        float a = uWaveA[i] * fade;
+      nd.xz += uWave[i].xy * wa * c;
+      nd.y += uWaveAQ[i].y * wa * s;
+      if (uWave[i].z <= kMod) {
+        float a = uWaveAQ[i].x * fade;
         hs += a * s; asum += a;
-        gs += uWaveDir[i] * wa * c; ak += wa;
+        gs += uWave[i].xy * wa * c; ak += wa;
       }
     }
     nd *= shoreDampAt(vWaveP);
@@ -109,14 +109,14 @@ const RIDGE_GLSL = `
     vec2 g = vec2(0.0); vec3 h = vec3(0.0); float kk = 0.0, gk = 0.0; // h = (Hxx, Hxy, Hzz)
     for (int i = 0; i < ${MAX_COMP}; i++) {
       if (i >= uWaveCount) break;
-      if (uWaveK[i] * uRidgeMin > 6.2831853) continue;
-      float a = uWaveA[i] * (1.0 - smoothstep(1.0, 3.0, uWaveK[i] * fpx));
+      if (uWave[i].z * uRidgeMin > 6.2831853) continue;
+      float a = uWaveAQ[i].x * (1.0 - smoothstep(1.0, 3.0, uWave[i].z * fpx));
       if (a == 0.0) continue;
-      vec2 d = uWaveDir[i];
-      float th = uWaveK[i] * dot(d, p) - uWavePhase[i];
-      g += d * a * uWaveK[i] * cos(th);
-      gk += a * uWaveK[i];
-      float c2 = -a * uWaveK[i] * uWaveK[i];
+      vec2 d = uWave[i].xy;
+      float th = uWave[i].z * dot(d, p) - uWave[i].w;
+      g += d * a * uWave[i].z * cos(th);
+      gk += a * uWave[i].z;
+      float c2 = -a * uWave[i].z * uWave[i].z;
       h += c2 * sin(th) * vec3(d.x * d.x, d.x * d.y, d.y * d.y);
       kk += -c2;
     }
@@ -173,12 +173,17 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
   // сетка едет за лодкой шагом центральной ячейки: вблизи вершины не «плывут» по волне
   const step = cell * focus;
 
+  // массивы кильватера — строками float-текстуры, а не униформами: ~160 векторов не влезали в лимит фрагментных
+  // униформ мобильных GPU (256 на Adreno). Строки: 0 — wake.a, 1 — wake.b, 2 — groups, 3 — caps, 4 — inner (в x)
+  const wakeData = new Float32Array(WAKE_POINTS * 5 * 4);
+  const wakeTex = new THREE.DataTexture(wakeData, WAKE_POINTS, 5, THREE.RGBAFormat, THREE.FloatType);
+  wakeTex.needsUpdate = true;
   const uniforms = {
-    uWaveDir: { value: Array.from({ length: MAX_COMP }, () => new THREE.Vector2()) },
-    uWaveA: { value: new Float32Array(MAX_COMP) },
-    uWaveK: { value: new Float32Array(MAX_COMP) },
-    uWavePhase: { value: new Float32Array(MAX_COMP) },
-    uWaveQ: { value: new Float32Array(MAX_COMP) },
+    // компоненты волн упакованы в векторы: uWave — (направление x, z, волновое число, фаза), uWaveAQ — (амплитуда,
+    // крутизна Q). Каждый элемент массива униформ занимает целый vec4-слот, а на Adreno во фрагментном шейдере
+    // их всего 256 — пятью float-массивами вода туда не влезала
+    uWave: { value: Array.from({ length: MAX_COMP }, () => new THREE.Vector4()) },
+    uWaveAQ: { value: Array.from({ length: MAX_COMP }, () => new THREE.Vector2()) },
     uWaveCount: { value: 0 },
     uCenter: { value: new THREE.Vector2() },
     uRadius: { value: size * 0.5 },
@@ -199,12 +204,8 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     uShadowBlur: { value: 0 },
     uShadowSpan: { value: shadowCamera.right - shadowCamera.left },
     uShadowDepth: { value: shadowCamera.far - shadowCamera.near },
-    uWakeA: { value: wake.a },
-    uWakeB: { value: wake.b },
-    uWakeG: { value: wake.groups },
-    uWakeCap: { value: wake.caps },
+    uWakeTex: { value: wakeTex },
     uWakeCount: { value: 0 },
-    uWakeIn: { value: wake.inner },
     uWakeHullN: { value: 0 },
     uWakeSeg: { value: 0 },
     uWakeTail: { value: wake.tail },
@@ -273,8 +274,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     sparkles: true, sparkleCalmStrength: 0.1, sparkleStormStrength: 3, sparkleStormWind: 19, sparkleCalm: 8, sparkleGrowth: 0.03 };
 
   const WAVE_UNIFORMS = `
-    uniform vec2 uWaveDir[${MAX_COMP}]; uniform float uWaveA[${MAX_COMP}]; uniform float uWaveK[${MAX_COMP}];
-    uniform float uWavePhase[${MAX_COMP}]; uniform float uWaveQ[${MAX_COMP}]; uniform int uWaveCount;
+    uniform vec4 uWave[${MAX_COMP}]; uniform vec2 uWaveAQ[${MAX_COMP}]; uniform int uWaveCount;
     varying vec2 vWaveP;`;
   // прибой: униформы карты берега даёт SHORE_DAMP_GLSL
   const SURF_PARS = `uniform float uTime; uniform vec2 uWindDir; ${NOISE_GLSL} ${SURF_GLSL} ${RIPPLE_GLSL}`;
@@ -297,16 +297,16 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         vec3 disp = vec3(0.0); vec3 nd = vec3(0.0);
         for (int i = 0; i < ${MAX_COMP}; i++) {
           if (i >= uWaveCount) break;
-          float th = uWaveK[i] * dot(uWaveDir[i], wp.xz) - uWavePhase[i];
+          float th = uWave[i].z * dot(uWave[i].xy, wp.xz) - uWave[i].w;
           float c = cos(th), s = sin(th);
           // волны короче ~2 местных ячеек сетка не передаёт (Найквист: λ = 2·шаг) — вершины ловят их
           // вразнобой и гребень зубчатый. В геометрии они гаснут, в свете остаются (нормаль по пикселю)
-          float a = uWaveA[i] * (1.0 - smoothstep(0.5, 1.0, uWaveK[i] * aCell / 3.14159265));
-          float wa = uWaveK[i] * a;
-          disp.xz += uWaveQ[i] * a * uWaveDir[i] * c;
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * aCell / 3.14159265));
+          float wa = uWave[i].z * a;
+          disp.xz += uWaveAQ[i].y * a * uWave[i].xy * c;
           disp.y += a * s;
-          nd.xz += uWaveDir[i] * wa * c;
-          nd.y += uWaveQ[i] * wa * s;
+          nd.xz += uWave[i].xy * wa * c;
+          nd.y += uWaveAQ[i].y * wa * s;
         }
         // сетка только сдвигается, так что нормаль в объекте = мировая
         vec3 objectNormal = normalize(vec3(-nd.x * edge, 1.0 - nd.y * edge, -nd.z * edge));
@@ -473,11 +473,8 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     uniforms.uCenter.value.set(sx, sz);
     uniforms.uWaveCount.value = w.count;
     for (let i = 0; i < MAX_COMP; i++) {
-      uniforms.uWaveDir.value[i].set(w.dirX[i], w.dirZ[i]);
-      uniforms.uWaveA.value[i] = w.amp[i];
-      uniforms.uWaveK.value[i] = w.k[i];
-      uniforms.uWavePhase.value[i] = w.phase[i];
-      uniforms.uWaveQ.value[i] = w.q[i];
+      uniforms.uWave.value[i].set(w.dirX[i], w.dirZ[i], w.k[i], w.phase[i]);
+      uniforms.uWaveAQ.value[i].set(w.amp[i], w.q[i]);
     }
     mat.color.set(settings.color); farMat.color.copy(mat.color);
     mat.wireframe = settings.wireframe;
@@ -506,6 +503,14 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     uniforms.uWakeOn.value = ws.enabled ? 1 : 0;
     uniforms.uWakeLace.value = ws.lace ? 1 : 0;
     uniforms.uWakeCount.value = wake.count;
+    for (let i = 0; i < Math.min(wake.count, WAKE_POINTS); i++) {
+      wake.a[i].toArray(wakeData, i * 4);
+      wake.b[i].toArray(wakeData, (WAKE_POINTS + i) * 4);
+    }
+    wake.groups.forEach((g, i) => g.toArray(wakeData, (2 * WAKE_POINTS + i) * 4));
+    wake.caps.forEach((c, i) => c.toArray(wakeData, (3 * WAKE_POINTS + i) * 4));
+    wake.inner.forEach((v, i) => { wakeData[(4 * WAKE_POINTS + i) * 4] = v; });
+    wakeTex.needsUpdate = true;
     uniforms.uWakeHullN.value = wake.hullCount;
     uniforms.uWakeSeg.value = ws.segments ? 1 : 0;
     uniforms.uWakeW.value.set(ws.life, ws.holes);

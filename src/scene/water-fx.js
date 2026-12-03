@@ -115,17 +115,23 @@ export const SURF_GLSL = `
 
 // Кильватер «кружевом» (как в рисованных фильмах): светлая лента с дырами цвета воды, перемычки с контуром.
 // Фигура открытая: с возрастом дыры растут, прорывают край и сливаются с водой вокруг, хвост рассыпается.
-// Точки uWakeA (x, z, одометр, доля жизни 0..1) и uWakeB (полуширина, скорость, до границы сердцевины, номер круга её конца) —
-// от кормы к хвосту, uWakeCap — круги концов сердцевины (x, z, радиус) (wake.js).
-// uWakeG — описанные круги групп по WAKE_GROUP сегментов (x, z, радиус²). Нужны NOISE_GLSL, uTime.
+// Массивы следа — в float-текстуре uWakeTex (строка на массив, water.js), а не в униформах: в лимит фрагментных
+// униформ мобильных GPU (256 векторов на Adreno) вода с ними не влезала.
+// Точки wakeA (x, z, одометр, доля жизни 0..1) и wakeB (полуширина, скорость, до границы сердцевины, номер круга её конца) —
+// от кормы к хвосту, wakeCap — круги концов сердцевины (x, z, радиус) (wake.js).
+// wakeG — описанные круги групп по WAKE_GROUP сегментов (x, z, радиус²). Нужны NOISE_GLSL, uTime.
 // uWakeW: x — жизнь (с), y — длина ячейки (м). uWakeRim — ширина края у кормы (в ячейках, по шуму от 1× до 3×).
-// Первые uWakeHullN сегментов — вдоль корпуса (волна у борта): uWakeIn — доля полуширины под корпусом; волнистый край
+// Первые uWakeHullN сегментов — вдоль корпуса (волна у борта): wakeIn — доля полуширины под корпусом; волнистый край
 // там только у пены снаружи корпуса, дыр и буруна нет. За началом следа (самое широкое место корпуса) доля корпуса
 // уходит в 0 на uWakeTail.z метров (uWakeTail: одометр начала, доля корпуса там, длина перехода) — край волнуется плавно.
 export const WAKE_GLSL = `
-  uniform vec4 uWakeA[${WAKE_POINTS}]; uniform vec4 uWakeB[${WAKE_POINTS}]; uniform vec3 uWakeCap[${WAKE_CAPS}]; uniform int uWakeCount;
-  uniform vec3 uWakeG[${WAKE_POINTS / WAKE_GROUP}];
-  uniform float uWakeIn[${WAKE_HULL + 1}]; uniform int uWakeHullN; uniform vec3 uWakeTail;
+  uniform highp sampler2D uWakeTex; uniform int uWakeCount;
+  vec4 wakeA(int i) { return texelFetch(uWakeTex, ivec2(i, 0), 0); }
+  vec4 wakeB(int i) { return texelFetch(uWakeTex, ivec2(i, 1), 0); }
+  vec3 wakeG(int g) { return texelFetch(uWakeTex, ivec2(g, 2), 0).xyz; }
+  vec3 wakeCap(int i) { return texelFetch(uWakeTex, ivec2(i, 3), 0).xyz; }
+  float wakeIn(int i) { return texelFetch(uWakeTex, ivec2(i, 4), 0).x; }
+  uniform int uWakeHullN; uniform vec3 uWakeTail;
   uniform float uWakeSeg;
   uniform vec4 uWakeBox; uniform vec2 uWakeW; uniform float uWakeEdge; uniform float uWakeRim; uniform float uWakeOn; uniform float uWakeLace;
   // Дыры кружева — круги случайного радиуса вокруг узлов сетки ячеек (в q поперёк сжато — в мире овалы),
@@ -183,13 +189,14 @@ export const WAKE_GLSL = `
     float core = -10.0;
     for (int g = 0; g < ${WAKE_POINTS / WAKE_GROUP}; g++) {
       if (g * ${WAKE_GROUP} >= uWakeCount - 1) break;
-      vec2 gd = p - uWakeG[g].xy;
-      if (dot(gd, gd) > uWakeG[g].z) continue;
+      vec3 G = wakeG(g);
+      vec2 gd = p - G.xy;
+      if (dot(gd, gd) > G.z) continue;
       for (int j = 0; j < ${WAKE_GROUP}; j++) {
         int i = g * ${WAKE_GROUP} + j;
         if (i >= uWakeCount - 1) break;
-        vec4 A = uWakeA[i], B = uWakeA[i + 1];
-        vec4 wa = uWakeB[i], wb = uWakeB[i + 1];
+        vec4 A = wakeA(i), B = wakeA(i + 1);
+        vec4 wa = wakeB(i), wb = wakeB(i + 1);
         vec2 ab = B.xy - A.xy, ap = p - A.xy;
         // дальше длины сегмента (по одометру) и его ширины в долях уже найденного — мимо, без корней
         float reach = (A.z - B.z) + abs(bv) * max(wa.x, wb.x);
@@ -213,16 +220,16 @@ export const WAKE_GLSL = `
         if (abs(v) >= 1.3 || a >= 1.0) continue;
         // доля корпуса: вдоль борта — по точкам, за началом следа — спадает по пути от него; край = корпус + волнистая пена
         bool hs = i < uWakeHullN;
-        float inr = hs ? mix(uWakeIn[i], uWakeIn[i + 1], clamp(t, 0.0, 1.0))
+        float inr = hs ? mix(wakeIn(i), wakeIn(i + 1), clamp(t, 0.0, 1.0))
           : uWakeTail.y * (1.0 - smoothstep(0.0, uWakeTail.z, uWakeTail.x - u));
         if (abs(v) < abs(bv)) { bv = v; bu = u; ba = a; bs = w.y; bi = inr; bh = hs; bd = min(abs(t), abs(1.0 - t)) * sqrt(l2); }
         // сердцевина — только на пробегах выше ~1.5 уз (wake.js), внутри тонкого контура (uWakeEdge);
-        // концы пробега — круги радиусом в полуширину ленты (uWakeCap), без круга — по расстоянию вдоль следа
+        // концы пробега — круги радиусом в полуширину ленты (wakeCap), без круга — по расстоянию вдоль следа
         if (w.z > 0.0) {
           float rim = mix(wob, 1.0, inr) * wakeRim(a);
           float cc = (rim - abs(v)) * rows - uWakeEdge;
           if (w.w >= 0.0) {
-            vec3 C = uWakeCap[int(w.w + 0.5)];
+            vec3 C = wakeCap(int(w.w + 0.5));
             if (w.z < C.z) cc = min(cc, (C.z * rim - length(p - C.xy)) / w.x * rows);
           } else {
             float c = clamp(1.0 - w.z / w.x, 0.0, 1.0);
