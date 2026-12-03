@@ -164,12 +164,15 @@ GPU- и CPU-времени кадра, draw call'ы и треугольники 
 Как устроены ветер и волны: [docs/wind-and-waves.md](docs/wind-and-waves.md).
 Облака и типы облачности: [docs/clouds.md](docs/clouds.md).
 Правила переносимости (на случай порта на нативный движок), оси и единицы: [docs/portability.md](docs/portability.md).
+Языки интерфейса, где лежат тексты и как добавить перевод: [docs/i18n.md](docs/i18n.md).
 
 ```
 index.html, style.css      — разметка HUD, стили
 tools.html                 — страница инструментов: стенды, параметры, консоль, команды
 manual.html                — учебник для игрока: как ходить под парусом, схемы, глоссарий
 src/ui/glossary.js         — глоссарий терминов (данные без DOM, по языкам)
+src/i18n/                  — языки: ядро (t, plural, pick) и словари строк интерфейса ru.js (en.js, pt.js — перевод)
+src/tutorial/dialogs/<язык>/ — брифинги уроков; картинки общие в dialogs/img/
 start.json                 — стартовый сетап: время суток, погода, море, положение лодки, камера
 src/config.js              — параметры лодки, волн и карты
 src/params.js              — реестр URL-параметров игры (разбор в main.js, таблица в tools.html)

@@ -67,8 +67,8 @@
         <div class="big"><span id="hud-speed">0.0</span><small data-i18n="hud.knots"></small></div>
         <div class="row"><span data-i18n="hud.heading"></span><b id="hud-heading">000°</b></div>
         <div class="row hidden" id="hud-target-row"><span class="dot target"></span><span data-i18n="hud.target"></span><b id="hud-target">—</b></div>
-        <div class="row"><span class="dot true"></span><span data-i18n="hud.trueWind"></span><b><span id="hud-tws">0</span><span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-twa">0°</span></span></b></div>
-        <div class="row"><span class="dot app"></span><span data-i18n="hud.appWind"></span><b><span id="hud-aws">0</span><span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-awa">0°</span></span></b></div>
+        <div class="row"><span class="dot true"></span><span data-i18n="hud.trueWind"></span><b><span id="hud-tws">0</span> <span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-twa">0°</span></span></b></div>
+        <div class="row"><span class="dot app"></span><span data-i18n="hud.appWind"></span><b><span id="hud-aws">0</span> <span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-awa">0°</span></span></b></div>
         <div class="row kbd-only"><span data-i18n="hud.heel"></span><b id="hud-heel">0°</b></div>
         <div class="row kbd-only"><span data-i18n="hud.leeway"></span><b id="hud-leeway">0°</b></div>
         <div class="row muted"><span id="hud-beaufort">—</span></div>
@@ -83,12 +83,12 @@
     </div>
 
     <div class="panel" id="hud-controls">
-      <div class="ctl kbd-only" id="ctl-rudder"><label><span data-i18n="hud.rudder"></span><kbd data-key="ArrowLeft">←</kbd><kbd data-key="ArrowRight">→</kbd></label><div class="bar centered"><div class="fill" id="bar-rudder"></div><div class="mid"></div></div></div>
-      <div class="ctl telegraph" id="ctl-telegraph"><label><i class="ico" data-icon="assist"></i><span data-i18n="hud.telegraph"></span><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd></label><div class="chips"><span class="chip" id="tg-0" data-i18n="hud.tg.0"></span><span class="chip" id="tg-1" data-i18n="hud.tg.1"></span><span class="chip" id="tg-2" data-i18n="hud.tg.2"></span></div></div>
-      <div class="ctl manual" id="ctl-sheet"><label><span data-i18n="hud.sheet"></span><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> <em id="lbl-sheet"></em></label><div class="bar"><div class="fill" id="bar-sheet"></div><div class="opt" id="opt-sheet"></div></div></div>
-      <div class="ctl manual" id="ctl-board"><label><i class="ico" data-icon="board"></i><span data-i18n="hud.board"></span><kbd data-key="KeyQ">Q</kbd><kbd data-key="KeyE">E</kbd> <em id="lbl-board"></em></label><div class="bar"><div class="fill" id="bar-board"></div><div class="opt" id="opt-board"></div></div></div>
-      <div class="ctl manual" id="ctl-crew"><label><i class="ico" data-icon="crew"></i><span data-i18n="hud.crew"></span><kbd data-key="KeyZ">Z</kbd><kbd data-key="KeyX">X</kbd><kbd data-key="KeyC">C</kbd></label><div class="bar centered crew"><div class="opt" id="opt-crew"></div><div class="marker" id="crew-marker"></div><div class="mid"></div></div></div>
-      <div class="ctl manual" id="ctl-reef"><label><i class="ico" data-icon="reef"></i><span data-i18n="hud.reefs"></span><kbd data-key="KeyR">R</kbd><kbd data-key="KeyF">F</kbd></label><div class="chips"><span class="chip" id="reef-0" data-i18n="hud.reef.0"></span><span class="chip" id="reef-1" data-i18n="hud.reef.1"></span><span class="chip" id="reef-2" data-i18n="hud.reef.2"></span><span class="chip" id="reef-3" data-i18n="hud.reef.3"></span></div></div>
+      <div class="ctl kbd-only" id="ctl-rudder"><label><span data-i18n="hud.rudder"></span> <kbd data-key="ArrowLeft">←</kbd><kbd data-key="ArrowRight">→</kbd></label><div class="bar centered"><div class="fill" id="bar-rudder"></div><div class="mid"></div></div></div>
+      <div class="ctl telegraph" id="ctl-telegraph"><label><i class="ico" data-icon="assist"></i><span data-i18n="hud.telegraph"></span> <kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd></label><div class="chips"><span class="chip" id="tg-0" data-i18n="hud.tg.0"></span><span class="chip" id="tg-1" data-i18n="hud.tg.1"></span><span class="chip" id="tg-2" data-i18n="hud.tg.2"></span></div></div>
+      <div class="ctl manual" id="ctl-sheet"><label><span data-i18n="hud.sheet"></span> <kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> <em id="lbl-sheet"></em></label><div class="bar"><div class="fill" id="bar-sheet"></div><div class="opt" id="opt-sheet"></div></div></div>
+      <div class="ctl manual" id="ctl-board"><label><i class="ico" data-icon="board"></i><span data-i18n="hud.board"></span> <kbd data-key="KeyQ">Q</kbd><kbd data-key="KeyE">E</kbd> <em id="lbl-board"></em></label><div class="bar"><div class="fill" id="bar-board"></div><div class="opt" id="opt-board"></div></div></div>
+      <div class="ctl manual" id="ctl-crew"><label><i class="ico" data-icon="crew"></i><span data-i18n="hud.crew"></span> <kbd data-key="KeyZ">Z</kbd><kbd data-key="KeyX">X</kbd><kbd data-key="KeyC">C</kbd></label><div class="bar centered crew"><div class="opt" id="opt-crew"></div><div class="marker" id="crew-marker"></div><div class="mid"></div></div></div>
+      <div class="ctl manual" id="ctl-reef"><label><i class="ico" data-icon="reef"></i><span data-i18n="hud.reefs"></span> <kbd data-key="KeyR">R</kbd><kbd data-key="KeyF">F</kbd></label><div class="chips"><span class="chip" id="reef-0" data-i18n="hud.reef.0"></span><span class="chip" id="reef-1" data-i18n="hud.reef.1"></span><span class="chip" id="reef-2" data-i18n="hud.reef.2"></span><span class="chip" id="reef-3" data-i18n="hud.reef.3"></span></div></div>
       <div class="ctl pos"><span><span id="hud-pos">—</span><span id="hud-pos-tack"></span></span><b id="hud-pos-deg">0°</b></div>
       <div class="ctl status"><span id="sail-status"></span></div>
     </div>
@@ -130,7 +130,7 @@
       <div class="cols">
         <div>
           <h3 data-i18n="help.controls"></h3>
-          <p class="cam-now"><span data-i18n="help.cameraNow"></span><b id="hud-camera"></b></p>
+          <p class="cam-now"><span data-i18n="help.cameraNow"></span> <b id="hud-camera"></b></p>
           <h4 data-i18n="help.keyboard"></h4>
           <table>
             <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td data-i18n-html="help.kb.rudder"></td></tr>
@@ -199,7 +199,7 @@
       <p class="q-hint hidden" id="q-hint-missions" data-i18n="quests.hintMissions"></p>
       <ol class="q-list" id="q-course"></ol>
       <ul class="q-list hidden" id="q-missions"></ul>
-      <p class="muted"><span data-i18n="quests.stored"></span><button class="link" id="btn-quests-reset" data-i18n="quests.reset"></button></p>
+      <p class="muted"><span data-i18n="quests.stored"></span> <button class="link" id="btn-quests-reset" data-i18n="quests.reset"></button></p>
     </div>
   </div>
 
