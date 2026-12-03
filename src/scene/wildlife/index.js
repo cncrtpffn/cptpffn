@@ -6,6 +6,7 @@ import { buildModel, ringGeometry } from './models.js';
 import { createCreatureMesh, createRingMesh } from './material.js';
 import { markBoatStencil } from '../boat-compass.js';
 import { BUOY_PERCH } from '../environment.js';
+import { BOAT_PERCHES } from '../boat-mesh.js';
 
 // Живность в сцене (docs/changes/wildlife): меши видов (по InstancedMesh на вид), связь с ядром src/wildlife,
 // контекст кадра (лодка, ветер, солнце, камера, якоря, вода). Без теней и без отражения; компас у лодки не рисуется
@@ -13,13 +14,13 @@ import { BUOY_PERCH } from '../environment.js';
 //   createWildlife({ map, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups, touch, seed })
 //   → { meshes, settings, stats, update(dt, { boat, wind, env, camera }), show(kind), reset() }
 
-const SPECIES_ON = ['gull', 'cormorant', 'seal', 'fish']; // виды по шагам задачи
+const SPECIES_ON = ['gull', 'cormorant', 'swallow', 'crow', 'seal', 'fish']; // виды по шагам задачи
 
 export function createWildlife({ map, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups, touch = false, seed = 1 }) {
   const ground = world.terrain.userData.heightAt ?? world.hf.sample;
   const buoys = buoyDefs.map((d) => ({ x: d.x, z: d.z, perch: BUOY_PERCH[d.kind ?? 'regatta'] ?? null }));
   // места — по видимому рельефу: меш идёт по узлам 4 м, мелких камней рифа поля высот на нём нет
-  const habitats = buildHabitats({ map, hf: world.hf, buoys, seed, ground: (x, z) => ground(x, z) ?? world.hf.sample(x, z) });
+  const habitats = buildHabitats({ map, hf: world.hf, buoys, boatPerches: BOAT_PERCHES, seed, ground: (x, z) => ground(x, z) ?? world.hf.sample(x, z) });
   const capsAll = touch ? CAPS.touch : CAPS.desktop;
   const caps = { ...Object.fromEntries(SPECIES_ON.map((sp) => [sp, capsAll[sp]])), ring: capsAll.ring, school: capsAll.school };
   const radius = touch ? 250 : 350;

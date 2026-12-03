@@ -4,7 +4,8 @@ import { mulberry32 } from './math.js';
 // всегда на тех же камнях. Без three и DOM. Поле высот не меняется (Архипелаг и прочие карты не задеты).
 //   hf — buildHeightfield(map): bounds, step, sample(x, z);  ground(x, z) — высота видимой суши, меша рельефа
 //   (по умолчанию hf.sample; на меше нет мелких камней поля высот — места только по нему);
-//   buoys — [{ x, z, perch: [lx, ly, lz] | null }] в порядке якорей (якорь n + 1 — буй n, якорь 0 — лодка).
+//   buoys — [{ x, z, perch: [lx, ly, lz] | null }] в порядке якорей (якорь n + 1 — буй n, якорь 0 — лодка);
+//   boatPerches — [[lx, ly, lz]] точки на лодке (ласточка-гость).
 // Точка посадки (perch): { x, y, z, anchor, lx, ly, lz, by } — anchor −1 — неподвижная (x, y, z), иначе точка
 // (lx, ly, lz) в СК якоря; by — кто сидит. Состояние колоний (n — особей по видам, spooked — «спугнули») живёт прямо в них.
 // Лежбище тюленей (haulout): { id, type: 'reef' | 'sand', x, z, spots: [{ x, y, z, psi (лицом к воде), tilt (по склону), by }], n: {} }.
@@ -48,7 +49,7 @@ function distanceField(seed, W, H) {
 // размер колонии чаек по типу места плана
 const COLONY = { port: 10, village: 5, lighthouse: 4, landing: 3 };
 
-export function buildHabitats({ map, hf, buoys = [], seed = 1, ground = hf.sample }) {
+export function buildHabitats({ map, hf, buoys = [], boatPerches = [], seed = 1, ground = hf.sample }) {
   const rng = mulberry32((seed * 7919 + 17) >>> 0);
   const [x0, z0, size] = hf.bounds;
   const W = Math.ceil(size / CELL) + 1;
@@ -174,5 +175,7 @@ export function buildHabitats({ map, hf, buoys = [], seed = 1, ground = hf.sampl
     haulouts.push({ id: `${inReef(cx, cz) ? 'reef' : 'sand'}@${Math.round(cx)},${Math.round(cz)}`, type: inReef(cx, cz) ? 'reef' : 'sand', x: cx, z: cz, spots, n: {} });
   }
 
-  return { colonies, schoolSpots, haulouts, buoyPerches, ground, toLand, toWater, cell: CELL };
+  const boatPoints = boatPerches.map(([lx, ly, lz]) => ({ x: 0, y: 0, z: 0, anchor: 0, lx, ly, lz, by: null }));
+
+  return { colonies, schoolSpots, haulouts, buoyPerches, boatPerches: boatPoints, ground, toLand, toWater, cell: CELL };
 }

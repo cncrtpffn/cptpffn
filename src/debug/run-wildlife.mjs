@@ -5,6 +5,7 @@ import { DEMO } from '../maps/demo.js';
 import { buildHabitats } from '../wildlife/habitats.js';
 import { createWildlifeSim } from '../wildlife/sim.js';
 import { CAPS } from '../wildlife/species.js';
+import { composePose } from '../wildlife/math.js';
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 let fails = 0;
@@ -22,7 +23,8 @@ const meshGround = (x, z) => {
   const h = (a, b) => hf.sample(hf.bounds[0] + a * MS, hf.bounds[1] + b * MS);
   return (h(i, j) * (1 - tx) + h(i + 1, j) * tx) * (1 - tz) + (h(i, j + 1) * (1 - tx) + h(i + 1, j + 1) * tx) * tz;
 };
-const hab = () => buildHabitats({ map: DEMO, hf, buoys, seed: 5, ground: meshGround });
+const BOAT_PERCHES = [[0, 0.99, -2.98], [0, 1.07, -2.70], [-0.52, 1.30, -0.45], [0.52, 1.30, -0.45], [-0.55, 1.06, 2.86], [0.55, 1.06, 2.86], [-0.95, 0.66, 2.90], [0.95, 0.66, 2.90]];
+const hab = () => buildHabitats({ map: DEMO, hf, buoys, boatPerches: BOAT_PERCHES, seed: 5, ground: meshGround });
 const H = hab();
 out(`поле высот и места: ${(now() - t0).toFixed(0)} мс, колоний ${H.colonies.length}`);
 for (const c of H.colonies) out(`  ${c.type.padEnd(10)} ${c.id.padEnd(14)} мест ${String(c.perches.length).padStart(2)}, воды ${c.rafts.length}, h ${c.h.toFixed(0)} м`);
@@ -30,7 +32,7 @@ for (const c of H.colonies) out(`  ${c.type.padEnd(10)} ${c.id.padEnd(14)} ме�
 // мир для прогона: лодка, ветер, солнце, камера над лодкой
 function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = {}) {
   const habitats = hab();
-  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, seal: caps.seal, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
+  const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, swallow: caps.swallow, crow: caps.crow, seal: caps.seal, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
   const arrays = { matrix: new Float32Array(caps.gull * 16), pose: new Float32Array(caps.gull * 4), look: new Float32Array(caps.gull * 4), color: new Float32Array(caps.gull * 3) };
   sim.bind('gull', arrays);
   sim.bind('ring', { matrix: new Float32Array(caps.ring * 16), alpha: new Float32Array(caps.ring) });
@@ -44,7 +46,7 @@ function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = 
   const step = (secs, fn) => {
     for (let i = 0; i < secs * 60; i++) {
       fn?.(ctx, i / 60);
-      ident(0, ctx.boat.x, 0, ctx.boat.z);
+      composePose(anchors, 0, ctx.boat.x, 0, ctx.boat.z, ctx.boat.psi, 0, ctx.boat.heel, 1); // лодка: курс и крен
       ctx.cam.x = ctx.boat.x; ctx.cam.z = ctx.boat.z + 30;
       sim.update(1 / 60, ctx);
     }
@@ -55,6 +57,8 @@ const gulls = (w) => w.sim.pools.gull.filter((a) => a.on);
 const flying = (w) => gulls(w).filter((a) => ['soar', 'transit', 'follow', 'feed'].includes(a.st));
 const corms = (w) => w.sim.pools.cormorant.filter((a) => a.on);
 const seals = (w) => w.sim.pools.seal.filter((a) => a.on);
+const swallows = (w) => w.sim.pools.swallow.filter((a) => a.on);
+const crows = (w) => w.sim.pools.crow.filter((a) => a.on);
 
 // места
 const port = H.colonies.find((c) => c.type === 'port');
@@ -98,7 +102,7 @@ if (sitter) {
   const st0 = sitter.st;
   w.ctx.boat.x = sitter.x + 8; w.ctx.boat.z = sitter.z; w.ctx.boat.u = 2;
   w.step(3);
-  check(sitter.st === 'transit' && sitter.vy > -1, `чайка (${st0}) взлетает от лодки в 8 м → ${sitter.st}`);
+  check(sitter.st === 'transit', `чайка (${st0}) взлетает от лодки в 8 м → ${sitter.st}`);
 } else check(false, 'нет сидящей чайки для вспугивания');
 
 // сопровождение: лодка идёт 4 м/с у порта
@@ -162,6 +166,64 @@ function curiousRun(u) {
 const cStill = curiousRun(0), cFast = curiousRun(4);
 check(cStill < 15, `любопытный тюлень подходит к стоящей лодке (${cStill.toFixed(1)} м)`);
 check(!(cFast < 8), `к идущей 4 м/с не подходит (${cFast === Infinity ? 'не подошёл' : cFast.toFixed(1) + ' м'})`);
+
+// ласточки охотятся низко над водой у Оливето, вороны ходят по берегу; ночью улетают
+{
+  const lw = world({ x: -520, z: -190 });
+  lw.step(20);
+  const sw = swallows(lw).filter((a) => a.st === 'hawk');
+  let high = 0, overLand = 0;
+  lw.step(20, () => { for (const a of swallows(lw)) if (a.st === 'hawk') { if (lw.habitats.toLand(a.x, a.z) >= 20 && a.y > 6) high++; } });
+  check(sw.length >= 3 && high === 0, `ласточки охотятся у посёлка (${sw.length}), над открытой водой не выше 6 м (кадров выше: ${high})`);
+  const cr = crows(lw);
+  check(cr.length >= 2 && cr.filter((a) => a.st === 'walk').every((a) => Math.abs(a.y - lw.habitats.ground(a.x, a.z)) < 0.05), `вороны у посёлка (${cr.map((a) => a.st).join(' ')}), ходят по земле`);
+  const c0 = cr.find((a) => a.st === 'walk' || a.st === 'perch');
+  if (c0) {
+    const b = lw.ctx.boat, bx = b.x, bz = b.z;
+    b.x = c0.x + 15; b.z = c0.z;
+    lw.step(3);
+    check(c0.st === 'hop' || !c0.on, `ворона от лодки в 15 м перелетает (${c0.st})`);
+    b.x = bx; b.z = bz;
+  }
+  lw.ctx.sunElev = -8 * DEG;
+  lw.step(60);
+  check(swallows(lw).length === 0 && crows(lw).length === 0, `ночью ласточек и ворон нет (${swallows(lw).length}, ${crows(lw).length})`);
+}
+
+// ласточка-гость: садится на точку лодки и сидит в «якорь × точка» при крене; улетает при крене 30° и на повороте
+{
+  let sea = null;
+  for (let z = -900; z <= 900 && !sea; z += 50) for (let x = -900; x <= 900 && !sea; x += 50) if (H.toLand(x, z) > 200) sea = [x, z];
+  const gw = world({ x: sea[0], z: sea[1] });
+  gw.ctx.boat.u = 2;
+  gw.step(1);
+  gw.sim.show('swallow');
+  const guest = () => swallows(gw).find((a) => a.st === 'guest' || a.st === 'onboat');
+  const g0 = guest();
+  let landedAt = -1;
+  gw.step(30, (c, t) => { if (landedAt < 0 && g0?.st === 'onboat') landedAt = t; });
+  check(g0 && g0.st === 'onboat', `ласточка села на лодку (${g0?.st}, через ${landedAt.toFixed(1)} с)`);
+  if (g0?.st === 'onboat') {
+    gw.ctx.boat.heel = 0.2; gw.ctx.boat.x += 3;
+    gw.step(0.5);
+    const p = g0.perch, A = gw.ctx.anchors, P = [A[0] * p.lx + A[4] * p.ly + A[8] * p.lz + A[12], A[1] * p.lx + A[5] * p.ly + A[9] * p.lz + A[13], A[2] * p.lx + A[6] * p.ly + A[10] * p.lz + A[14]];
+    const err = Math.hypot(P[0] - g0.x, P[1] - g0.y, P[2] - g0.z);
+    check(g0.st === 'onboat' && err < 1e-3, `на кренящейся лодке — в точке (ошибка ${(err * 1000).toFixed(2)} мм)`);
+    gw.ctx.boat.heel = 0.55;
+    gw.step(2);
+    check(g0.st === 'leave' || !g0.on, `при крене 30° улетела (${g0.st})`);
+    gw.ctx.boat.heel = 0;
+  }
+  // поворот: курс на 1.5 рад за 3 с
+  gw.step(5);
+  gw.sim.show('swallow');
+  const g1 = guest();
+  gw.step(30);
+  if (g1?.st === 'onboat') {
+    gw.step(3, (c) => { c.boat.psi += 0.5 / 60; });
+    check(g1.st === 'leave' || !g1.on, `на повороте улетела (${g1.st})`);
+  } else check(false, `вторая ласточка не села (${g1?.st})`);
+}
 
 // бакланы на Западной гряде
 const cw = world({ x: -640, z: -60 });

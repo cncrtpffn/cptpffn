@@ -400,6 +400,16 @@ function seatPose(side, hike) {
   return { pos, rotY: -side * Math.PI / 2, lean: hike ? -SEAT_LEAN : 0 };
 }
 
+// Точки посадки птиц на лодке (живность, docs/changes/wildlife): [x, y, z] в СК модели (group), вперёд −Z.
+// Гика нет — он ходит со шкотом и на повороте
+export const BOAT_PERCHES = [
+  [0, 0.99, -2.98], // форштевень
+  [0, 1.07, -2.70], // носовая утка
+  [-0.52, 1.30, -0.45], [0.52, 1.30, -0.45], // крыша рубки у поручней
+  [-0.55, 1.06, 2.86], [0.55, 1.06, 2.86], // стойки погона
+  [-0.95, 0.66, 2.90], [0.95, 0.66, 2.90], // транец
+];
+
 export function createBoatMesh() {
   const group = new THREE.Group();
   const add = (m, parent = group) => { m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };

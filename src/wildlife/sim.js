@@ -2,6 +2,7 @@ import { SPECIES } from './species.js';
 import { writePose } from './pose.js';
 import { composePose, mulberry32, smoothstep, clamp, wrapPi } from './math.js';
 import { BIRDS } from './birds.js';
+import { LANDBIRDS } from './landbirds.js';
 import { fish, release } from './fish.js';
 import { seal } from './seals.js';
 import { SCHOOL } from './species.js';
@@ -18,11 +19,11 @@ import { SCHOOL } from './species.js';
 //   boat { x, y, z, psi, u, heel, capsized }, wind { dir (откуда), speed }, sunElev (рад),
 //   cam { x, y, z, fx, fy, fz } (позиция и направление взгляда), anchors (Float32Array матриц 4×4: 0 — лодка, n + 1 — буй n),
 //   surface(x, z) — высота воды, ground(x, z) — высота суши, seaH — значимая высота волны (гасит кольца).
-// Особь — объект с одинаковыми полями (см. agent()); состояние st и его логика — в модуле вида (birds.js, seals.js, fish.js).
+// Особь — объект с одинаковыми полями (см. agent()); состояние st и его логика — в модуле вида (birds.js, landbirds.js, seals.js, fish.js).
 
 const DEG = Math.PI / 180;
 const POSE_KEYS = ['hz', 'amp', 'raise', 'crawl', 'fold', 'legs', 'bend', 'look', 'pitch', 'y'];
-const BEHAVIORS = { ...BIRDS, seal, fish };
+const BEHAVIORS = { ...BIRDS, ...LANDBIRDS, seal, fish };
 const NOT_AGENTS = new Set(['ring', 'school']);
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -103,9 +104,9 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       return d < 450 && (dx * c.fx + dy * c.fy + dz * c.fz) > 0.55 * d;
     },
     boatDist(x, z) { const b = sim.ctx.boat; return Math.hypot(x - b.x, z - b.z); },
-    // нижний предел полёта: над сушей — земля впереди + 8 м, над водой 1.5 м (у вида может быть свой)
-    floor(x, z, psi, land = 8, sea = 1.5) {
-      const g = Math.max(habitats.ground(x, z), habitats.ground(x + Math.sin(psi) * 20, z - Math.cos(psi) * 20));
+    // нижний предел полёта: над сушей — земля под птицей и в ahead м впереди + land, над водой sea (у вида может быть свой)
+    floor(x, z, psi, land = 8, sea = 1.5, ahead = 20) {
+      const g = Math.max(habitats.ground(x, z), habitats.ground(x + Math.sin(psi) * ahead, z - Math.cos(psi) * ahead));
       return g > 0 ? g + land : sea;
     },
     // высота воды под особью: рядом с лодкой каждый кадр, дальше — раз в 3 кадра (бюджет heightAt)
@@ -114,8 +115,8 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       return a.sy ?? 0;
     },
     // Полёт к точке: поворот с ограниченной скоростью и креном, набор высоты, уход от рангоута и камеры.
-    // floorOn — держаться выше земли (на заходе на посадку выключается)
-    flyTo(a, tx, ty, tz, v, dt, turn, floorOn = true) {
+    // floorOn — держаться выше земли (на заходе на посадку выключается); toBoat — садится на лодку (рангоут не обходит)
+    flyTo(a, tx, ty, tz, v, dt, turn, floorOn = true, toBoat = false) {
       const want = Math.atan2(tx - a.x, -(tz - a.z));
       const w = clamp(wrapPi(want - a.psi) * 1.6, -turn, turn);
       a.psi = wrapPi(a.psi + w * dt);
@@ -127,7 +128,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       a.y += a.vy * dt;
       a.pitch += (Math.atan2(a.vy, Math.max(2, a.v)) * 0.7 - a.pitch) * Math.min(1, dt * 4);
       if (floorOn) { const f = sim.floor(a.x, a.z, a.psi); if (a.y < f) a.y += (f - a.y) * Math.min(1, dt * 6); }
-      sim.avoid(a, sim.ctx.boat.x, sim.ctx.boat.y + 4.5, sim.ctx.boat.z, 6);
+      if (!toBoat) sim.avoid(a, sim.ctx.boat.x, sim.ctx.boat.y + 4.5, sim.ctx.boat.z, 6);
       sim.avoid(a, sim.ctx.cam.x, sim.ctx.cam.y, sim.ctx.cam.z, 6);
     },
     avoid(a, x, y, z, r) {
@@ -232,6 +233,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       for (const c of habitats.colonies) { c.n = {}; c.spooked = 0; }
       for (const c of habitats.colonies) for (const p of c.perches) p.by = null;
       for (const p of habitats.buoyPerches) p.by = null;
+      for (const p of habitats.boatPerches ?? []) p.by = null;
       for (const h of habitats.haulouts ?? []) { h.n = {}; for (const p of h.spots) p.by = null; }
       for (const r of rings) r.on = false;
       for (const s of schools) s.on = false;

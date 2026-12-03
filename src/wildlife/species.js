@@ -53,6 +53,13 @@ export const SPECIES = {
   },
   swallow: {
     kind: 'bird', name: 'ласточка', stand: 0.014, scale: 1,
+    // охотится стайкой над водой у посёлков и порта: 0.5–5 м над водой, 30–120 м от берега, резкие повороты;
+    // гость на лодке — в среднем раз в guest.every с, вдали от суши, на тихом ходу
+    beh: {
+      speed: [7, 11], turn: 4, low: [0.5, 5], retarget: [0.8, 2.2], area: 25, boatNear: 60, boatShare: 0.3,
+      quota: { port: 6, village: 4 },
+      guest: { every: 240, land: 120, maxSpeed: 5, maxHeel: 0.26, stay: [20, 90], heelOff: 0.49, wind: 10, hop: 0.08 },
+    },
     poses: {
       fly: { hz: 9, amp: 0.7, raise: 0.05 },
       glide: { raise: 0.02 },
@@ -62,6 +69,8 @@ export const SPECIES = {
   },
   crow: {
     kind: 'bird', name: 'ворона', stand: 0.15, scale: 1,
+    // ходит по берегу у воды и сидит на камнях; перелетает на 30–150 м; от лодки ближе 25 м — подальше; на лодку не садится
+    beh: { speed: 8, turn: 1.6, quota: { port: 4, village: 3 }, startle: 25, hop: [30, 150], stay: [15, 60], walk: 0.5 },
     poses: {
       fly: { hz: 3.4, amp: 0.6, raise: 0.05 },
       glide: { raise: 0.08 },

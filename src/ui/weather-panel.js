@@ -58,7 +58,8 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
   const dyn = { ratioMax: Math.max(1, rs.max) };
   const buttons = { righten: actions.righten, resetBoat: actions.resetBoat, logs: () => window.diag.open(), // лог: src/diag/diag.js
     wildlifeScene: () => wildlife.show('scene'), wildlifeSchool: () => wildlife.show('school'),
-    wildlifeCormorant: () => wildlife.show('cormorant'), wildlifeSeal: () => wildlife.show('seal'), wildlifeReset: () => wildlife.reset() };
+    wildlifeCormorant: () => wildlife.show('cormorant'), wildlifeSeal: () => wildlife.show('seal'),
+    wildlifeSwallow: () => wildlife.show('swallow'), wildlifeReset: () => wildlife.reset() };
   const refs = {}; // контролы по 'obj.key' — для обработчиков
   const refreshAll = () => gui.controllersRecursive().forEach((c) => c.updateDisplay());
 
