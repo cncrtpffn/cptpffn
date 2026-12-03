@@ -39,14 +39,16 @@ export function createBowSpray(particles) {
     if (dt <= 0) return;
     cooldown -= dt;
     const amount = particles.amount('bow');
-    // удар носом: вода у форштевня быстро поднимается относительно корпуса
+    // удар носом: вода у форштевня быстро поднимается относительно корпуса.
+    // Пороги под гладкие волны (Waves.ampPower 2.8): скорость подъёма воды там вдвое ниже, чем
+    // у прежнего ровного спектра; частота проверена src/debug/run-bowspray.mjs
     boatMesh.bowWorld(bow);
     const imm = waves.heightAt(bow.x, bow.z) - bow.y;
     if (prevImm !== null && !boat.capsized) {
       const rate = (imm - prevImm) / dt;
       stats.lastRate = rate;
-      if (rate > 0.9 && imm > -0.3 && boat.u > 1 && cooldown <= 0) {
-        const k = THREE.MathUtils.clamp(rate * boat.u / 5, 0.2, 1);
+      if (rate > 0.4 && imm > -0.3 && boat.u > 1 && cooldown <= 0) {
+        const k = THREE.MathUtils.clamp(rate * boat.u / 2.2, 0.2, 1);
         const n = Math.round((20 + 100 * k) * amount);
         for (let j = 0; j < n; j++) emitDrop(boat, boatMesh, Math.random() < 0.5 ? -1 : 1, 0.6 + 0.7 * k);
         const nm = Math.round((6 + 9 * k) * amount);
