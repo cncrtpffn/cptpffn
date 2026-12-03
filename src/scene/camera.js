@@ -25,7 +25,9 @@ export class FollowCamera {
     dom.addEventListener('pointermove', (e) => {
       const p = this._ptrs.get(e.pointerId);
       if (!p) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      // пальцем оси инвертированы: тянешь сцену за собой, как карту; мышью — как раньше
+      const k = e.pointerType === 'touch' ? -1 : 1;
+      const dx = k * (e.clientX - p.x), dy = k * (e.clientY - p.y);
       p.x = e.clientX; p.y = e.clientY;
       if (this._ptrs.size >= 2) {
         const s = span();
