@@ -268,6 +268,29 @@ check(flying(dn).length === 0, `с закатом все сели (летящи�
 const tc = world({ caps: CAPS.touch, x: -290, z: -330 });
 tc.step(10);
 check(gulls(tc).length <= CAPS.touch.gull, `тач: чаек ${gulls(tc).length} ≤ ${CAPS.touch.gull}`);
+{
+  // все виды у Оливето и гряды: не больше лимитов тача
+  const t2 = world({ caps: CAPS.touch, x: -560, z: -150 });
+  let over = '';
+  t2.step(30, () => { for (const sp in t2.sim.pools) if (t2.sim.count[sp] > CAPS.touch[sp]) over = `${sp} ${t2.sim.count[sp]}`; });
+  check(!over, `тач: все виды в лимитах (${Object.keys(t2.sim.pools).map((sp) => `${sp} ${t2.sim.pools[sp].filter((a) => a.on).length}/${CAPS.touch[sp]}`).join(', ')})${over ? ' — превышен ' + over : ''}`);
+}
+
+// сутки за 4 минуты: у Оливето и гряды днём есть все дневные виды, ночью никто не летает, ласточек и ворон нет
+{
+  const dw = world({ x: -560, z: -150 });
+  const fly = () => [...gulls(dw), ...corms(dw), ...swallows(dw), ...crows(dw)].filter((a) => ['soar', 'transit', 'follow', 'feed', 'hawk', 'hop', 'guest', 'leave'].includes(a.st)).length;
+  let noon = null, midnight = null, errors = 0;
+  for (let k = 0; k < 240; k++) {
+    const e = 40 * Math.sin((k / 240) * 2 * Math.PI) - 5; // от −45° до +35°
+    dw.ctx.sunElev = e * DEG;
+    try { dw.step(1); } catch (err) { errors++; out(`  ошибка: ${err}`); break; }
+    if (k === 60) noon = { g: gulls(dw).length, s: swallows(dw).length, c: crows(dw).length, se: seals(dw).length };
+    if (k === 200) midnight = { fly: fly(), s: swallows(dw).length, c: crows(dw).length };
+  }
+  check(!errors && noon.g > 0 && noon.s > 0 && noon.c > 0 && noon.se > 0, `сутки: днём чайки ${noon.g}, ласточки ${noon.s}, вороны ${noon.c}, тюлени ${noon.se}`);
+  check(midnight.fly === 0 && midnight.s === 0 && midnight.c === 0, `сутки: ночью летящих ${midnight.fly}, ласточек ${midnight.s}, ворон ${midnight.c}`);
+}
 
 // перенос лодки: reset и заполнение на новом месте
 tc.sim.reset();
@@ -275,15 +298,17 @@ tc.ctx.boat.x = 160; tc.ctx.boat.z = -90;
 tc.step(1);
 check(gulls(tc).length > 0 && gulls(tc).every((a) => Math.hypot(a.x - 160, a.z + 90) < 420), 'после переноса — чайки у новой точки');
 
-// цена
-const p = world({ x: -290, z: -330 });
+// цена: у Оливето и гряды (все виды) с кипящим косяком
+const p = world({ x: -560, z: -150 });
 p.step(5);
+p.sim.show('school');
 let ms = 0;
 const N = 600;
 const tt = now();
 p.step(N / 60);
 ms = (now() - tt) / N;
-out(`  обновление: ${ms.toFixed(3)} мс/кадр (jsc), особей ${gulls(p).length}`);
-check(ms < 0.3, 'обновление чаек < 0.3 мс');
+const alive = Object.values(p.sim.pools).reduce((n, list) => n + list.filter((a) => a.on).length, 0);
+out(`  обновление: ${ms.toFixed(3)} мс/кадр (jsc), особей ${alive}`);
+check(ms < 0.3, 'обновление всех видов < 0.3 мс');
 
 out(fails ? `\n${fails} проверок не прошло` : '\nвсё ок');

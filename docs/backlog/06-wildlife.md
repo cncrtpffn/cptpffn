@@ -1,5 +1,7 @@
 # Живность
 
+**Статус: сделано (2026-12-03), ветка `wildlife`, ждёт показа.** План и итог — [docs/changes/wildlife](../changes/wildlife/summary.md).
+
 **Из todo.md:** живность.
 
 ## Цель
