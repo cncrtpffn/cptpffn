@@ -1,5 +1,5 @@
 import { SPECIES } from './species.js';
-import { clamp, wrapPi } from './math.js';
+import { clamp, wrapPi, range, pick, turnTo } from './math.js';
 import { boilingNear, claim, release } from './fish.js';
 
 // Поведение птиц (docs/changes/wildlife). У вида: populate (раз в секунду — кого добавить и убрать вокруг лодки),
@@ -7,10 +7,6 @@ import { boilingNear, claim, release } from './fish.js';
 // Числа — в species.js (beh). Без boids: у каждой птицы своя орбита, точка или место за кормой.
 
 const P = [0, 0, 0];
-const pick = (sim, list) => list[Math.floor(sim.rng() * list.length)];
-const range = (sim, [a, b]) => sim.rand(a, b);
-// поворот курса к углу want со скоростью rate, рад/с
-const turnTo = (psi, want, rate, dt) => wrapPi(psi + clamp(wrapPi(want - psi), -rate * dt, rate * dt));
 
 // ---- чайка ----------------------------------------------------------------------------------------------------
 // Состояния: soar — парит кругами над колонией (редкие взмахи), transit — летит к цели (next: perch | raft | soar),
@@ -37,6 +33,7 @@ function enterRaft(sim, a) {
 
 // свободная точка посадки колонии не ближе minD к лодке
 function freePerch(sim, c, minD) {
+  if (!c) return null;
   for (let n = 0; n < 6 && c.perches.length; n++) {
     const p = pick(sim, c.perches);
     if (!p.by && sim.boatDist(p.x, p.z) >= minD) return p;
@@ -44,6 +41,7 @@ function freePerch(sim, c, minD) {
   return null;
 }
 function raftSpot(sim, c, minD, out) {
+  if (!c) return null;
   for (let n = 0; n < 6 && c.rafts.length; n++) {
     const r = pick(sim, c.rafts);
     out[0] = r.x + sim.rand(-6, 6); out[2] = r.z + sim.rand(-6, 6);
@@ -60,7 +58,9 @@ function goRest(sim, a, minD) {
   if (p) { p.by = a; a.perch = p; a.next = 'perch'; }
   else if (raftSpot(sim, c, minD, P)) { a.tx = P[0]; a.tz = P[2]; a.next = 'raft'; }
   else if (sim.fly > 0.5) { a.next = 'soar'; }
-  else { a.tx = a.x; a.tz = a.z; a.next = 'raft'; } // ночью сесть на воду где есть
+  else if (raftSpot(sim, c, 0, P)) { a.tx = P[0]; a.tz = P[2]; a.next = 'raft'; } // ночью — на воду у колонии, хоть и близко к лодке
+  else if (sim.habitats.toLand(a.x, a.z) >= 10) { a.tx = a.x; a.tz = a.z; a.next = 'raft'; } // или на воду под собой
+  else { sim.kill(a); return; }
   a.st = 'transit'; a.t = 0;
   sim.setPose(a, 'fly', 4);
 }
@@ -135,7 +135,6 @@ const gull = {
   populate(sim, ctx) {
     const R = sim.radius + sim.slack;
     for (const c of sim.habitats.colonies) {
-      c.near = Math.hypot(c.x - ctx.boat.x, c.z - ctx.boat.z) < R;
       if (!c.near) continue;
       const quota = Math.round(c.size * sim.density);
       for (let tries = 0; (c.n.gull ?? 0) < quota && tries < quota + 2; tries++) spawnGull(sim, c, ctx);
@@ -146,12 +145,7 @@ const gull = {
       if ((d > R && a.st !== 'follow' && !a.home?.near) || d > R + 150) sim.kill(a);
     }
     // плотность уменьшили — лишние улетают из колоний (за кадром исчезают)
-    for (const c of sim.habitats.colonies) {
-      const quota = Math.round(c.size * sim.density);
-      if ((c.n.gull ?? 0) <= quota) continue;
-      const a = sim.pools.gull.find((g) => g.on && g.home === c && !sim.visible(g.x, g.y, g.z));
-      if (a) sim.kill(a);
-    }
+    for (const c of sim.habitats.colonies) sim.trim('gull', c, Math.round(c.size * sim.density));
   },
 
   think(sim, a, ctx) {
@@ -160,7 +154,6 @@ const gull = {
       const thr = Math.min(G.startle.max, G.startle.base + G.startle.perSpeed * Math.abs(b.u));
       if (a.st !== 'paddle' && sim.rng() < 0.3 && tryFeed(sim, a)) return 1;
       if (d < thr) {
-        if (a.home) a.home.spooked = sim.time + 60;
         if (sim.fly > 0.5) { takeOff(sim, a); goRest(sim, a, range(sim, G.flee)); return 1; }
         if (a.st !== 'perch') { a.st = 'paddle'; a.t = 0; return 1; } // ночью отплывает
       }
@@ -181,7 +174,7 @@ const gull = {
       return sim.rand(1, 3);
     }
     if (a.st === 'feed') {
-      if (a.school.st !== 'boil' || !a.school.on || sim.fly < 0.5 || a.t > 120) { release(a); goRest(sim, a, 30); }
+      if (!a.school || a.school.st !== 'boil' || !a.school.on || sim.fly < 0.5 || a.t > 120) { release(a); goRest(sim, a, 30); }
       return 1;
     }
     if (a.st === 'follow') {
@@ -210,6 +203,7 @@ const gull = {
         else if (a.next === 'raft') { tx = a.tx; tz = a.tz; ty = 0; }
         else {
           const c = a.home;
+          if (!c) { sim.kill(a); break; }
           const th = Math.atan2(a.z - c.z, a.x - c.x);
           tx = c.x + Math.cos(th) * c.r; tz = c.z + Math.sin(th) * c.r; ty = c.h;
           if (Math.hypot(tx - a.x, tz - a.z) < 10) { enterSoar(sim, a, c); break; }
@@ -297,13 +291,7 @@ const gull = {
     const b = ctx.boat, fx = Math.sin(b.psi), fz = -Math.cos(b.psi);
     const home = nearestTo(sim, b.x, b.z);
     const make = () => {
-      let a = sim.spawn('gull');
-      if (!a) { // пул полон — освобождаем самую дальнюю
-        let far = null;
-        for (const g of sim.pools.gull) if (g.on && (!far || sim.boatDist(g.x, g.z) > sim.boatDist(far.x, far.z))) far = g;
-        if (far) sim.kill(far);
-        a = sim.spawn('gull');
-      }
+      const a = sim.spawnOrEvict('gull');
       if (a) { a.grow = 1; if (home) sim.adopt(a, home); }
       return a;
     };
@@ -419,6 +407,7 @@ const cormorant = {
       if (!c.near) continue;
       const quota = Math.round(C.quota[c.type] * sim.density);
       for (let tries = 0; (c.n.cormorant ?? 0) < quota && tries < quota + 2; tries++) spawnCorm(sim, c, ctx);
+      sim.trim('cormorant', c, quota);
     }
     for (const a of sim.pools.cormorant) {
       if (a.on && (sim.boatDist(a.x, a.z) > R + 150 || (!a.home?.near && sim.boatDist(a.x, a.z) > R))) sim.kill(a);

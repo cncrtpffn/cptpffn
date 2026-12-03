@@ -214,11 +214,19 @@ check(!(cFast < 8), `к идущей 4 м/с не подходит (${cFast === 
     check(g0.st === 'leave' || !g0.on, `при крене 30° улетела (${g0.st})`);
     gw.ctx.boat.heel = 0;
   }
+  // идущая лодка (2 м/с на север): гость догоняет и садится
+  gw.step(5);
+  gw.sim.show('swallow');
+  const gm = guest();
+  let movedOn = false;
+  gw.step(40, (c) => { c.boat.z -= 2 / 60; if (gm?.st === 'onboat') movedOn = true; });
+  check(movedOn, `на идущей 2 м/с лодке ласточка садится (${gm?.st})`);
+  for (const q of swallows(gw)) if (q.st === 'guest' || q.st === 'onboat') gw.sim.sim.kill(q);
   // поворот: курс на 1.5 рад за 3 с
   gw.step(5);
   gw.sim.show('swallow');
   const g1 = guest();
-  gw.step(30);
+  for (let k = 0; k < 80 && g1?.st !== 'onboat'; k++) gw.step(0.5); // садится (или перепархивает)
   if (g1?.st === 'onboat') {
     gw.step(3, (c) => { c.boat.psi += 0.5 / 60; });
     check(g1.st === 'leave' || !g1.on, `на повороте улетела (${g1.st})`);

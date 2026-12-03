@@ -31,3 +31,9 @@ export function composePose(out, o, x, y, z, psi, pitch, roll, s) {
   out[o + 8] = sa * cb * s; out[o + 9] = -sb * s; out[o + 10] = ca * cb * s; out[o + 11] = 0;
   out[o + 12] = x; out[o + 13] = y; out[o + 14] = z; out[o + 15] = 1;
 }
+
+// случайное в [a, b] и случайный элемент списка — от генератора ядра (sim.rand, sim.rng)
+export const range = (sim, [a, b]) => sim.rand(a, b);
+export const pick = (sim, list) => list[Math.floor(sim.rng() * list.length)];
+// поворот курса к углу want со скоростью rate, рад/с
+export const turnTo = (psi, want, rate, dt) => wrapPi(psi + clamp(wrapPi(want - psi), -rate * dt, rate * dt));

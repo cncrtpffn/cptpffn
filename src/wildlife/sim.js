@@ -70,6 +70,21 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       a.tint[0] = a.tint[1] = a.tint[2] = 1;
       return a;
     },
+    // для отладочных сцен: пул полон — освобождаем самую дальнюю особь
+    spawnOrEvict(sp) {
+      let a = sim.spawn(sp);
+      if (a) return a;
+      let far = null;
+      for (const q of pools[sp]) if (q.on && (!far || sim.boatDist(q.x, q.z) > sim.boatDist(far.x, far.z))) far = q;
+      if (far) sim.kill(far);
+      return sim.spawn(sp);
+    },
+    // плотность уменьшили — лишняя особь места home уходит (только вне кадра)
+    trim(sp, home, quota) {
+      if ((home.n[sp] ?? 0) <= quota) return;
+      const a = pools[sp].find((q) => q.on && q.home === home && !sim.visible(q.x, q.y, q.z));
+      if (a) sim.kill(a);
+    },
     kill(a) {
       if (a.perch && a.perch.by === a) a.perch.by = null;
       if (a.home?.n) a.home.n[a.sp]--;
@@ -230,7 +245,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     // всё заново (лодку перенесли): особи исчезают, на следующем кадре места заполняются сразу
     reset() {
       for (const sp in pools) for (const a of pools[sp]) if (a.on) sim.kill(a);
-      for (const c of habitats.colonies) { c.n = {}; c.spooked = 0; }
+      for (const c of habitats.colonies) c.n = {};
       for (const c of habitats.colonies) for (const p of c.perches) p.by = null;
       for (const p of habitats.buoyPerches) p.by = null;
       for (const p of habitats.boatPerches ?? []) p.by = null;

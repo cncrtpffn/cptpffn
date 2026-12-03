@@ -1,5 +1,5 @@
 import { SPECIES } from './species.js';
-import { wrapPi, clamp } from './math.js';
+import { wrapPi, clamp, range } from './math.js';
 import { boilingNear, claim, release } from './fish.js';
 
 // Тюлень (docs/changes/wildlife). Состояния:
@@ -10,7 +10,6 @@ import { boilingNear, claim, release } from './fish.js';
 // Днём больше лежит, ночью больше в воде. Уплывает от лежбища до roam м — так встречается и в открытом море.
 
 const S = SPECIES.seal.beh;
-const range = (sim, [a, b]) => sim.rand(a, b);
 const headingTo = (a, x, z) => Math.atan2(x - a.x, -(z - a.z));
 const inWater = (sim, x, z, sy) => sim.habitats.ground(x, z) < sy - 0.25;
 
@@ -62,7 +61,8 @@ function spawnSeal(sim, h, ctx) {
     for (let n = 0; n < 8 && !ok; n++) {
       const ang = sim.rng() * 6.28, r = sim.rand(20, 300);
       x = h.x + Math.cos(ang) * r; z = h.z + Math.sin(ang) * r;
-      ok = sim.habitats.toLand(x, z) >= 12 && sim.boatDist(x, z) < sim.radius && sim.boatDist(x, z) > 30;
+      ok = sim.habitats.toLand(x, z) >= 12 && sim.boatDist(x, z) < sim.radius && sim.boatDist(x, z) > 30
+        && (sim.initial || !sim.visible(x, 0, z) || sim.boatDist(x, z) > 0.8 * sim.radius);
     }
     if (!ok) return null;
   }
@@ -74,7 +74,8 @@ function spawnSeal(sim, h, ctx) {
   a.size = sim.rand(0.85, 1.12);
   if (spot) { startHaul(sim, a, spot); sim.snapPose(a, a.target === SPECIES.seal.poses.haul ? 'haul' : 'lie'); return a; }
   a.x = x; a.z = z; a.psi = sim.rng() * 6.28;
-  if (sim.initial) { a.y = ctx.surface(x, z); startSwim(sim, a); sim.snapPose(a, 'swim'); } else { a.y = 0; dive(sim, a, sim.rand(1, 6)); } // всплывёт
+  if (sim.initial) { a.y = ctx.surface(x, z); startSwim(sim, a); sim.snapPose(a, 'swim'); }
+  else { a.y = 0; a.st = 'under'; a.t = 0; a.hidden = true; a.until = sim.rand(1, 6); a.next = 'swim'; } // всплывёт — без всплеска нырка
   return a;
 }
 
@@ -87,6 +88,7 @@ export const seal = {
       if (!h.near) continue;
       const quota = Math.round(S.quota[h.type] * sim.density);
       for (let tries = 0; (h.n.seal ?? 0) < quota && tries < quota + 2; tries++) spawnSeal(sim, h, ctx);
+      sim.trim('seal', h, quota);
     }
     for (const a of sim.pools.seal) {
       if (a.on && (sim.boatDist(a.x, a.z) > R + 150 || (!a.home?.near && sim.boatDist(a.x, a.z) > R))) sim.kill(a);
@@ -132,7 +134,8 @@ export const seal = {
         return sim.rand(0.8, 1.6);
       }
       case 'return': {
-        if (d < S.startle) { if (a.perch?.by === a) a.perch.by = null; a.perch = null; dive(sim, a, range(sim, S.dive)); }
+        // лодка близко или не доплыл за 3 минуты (остров на пути) — ныряет и всплывает где-то ещё
+        if (d < S.startle || a.t > 180) { if (a.perch?.by === a) a.perch.by = null; a.perch = null; dive(sim, a, range(sim, S.dive)); }
         return 1;
       }
       case 'curious': {
@@ -230,7 +233,8 @@ export const seal = {
           else want = a.psi + Math.sin(sim.time * 0.13 + a.k * 40) * 0.25;
         }
         // берег впереди — отворачивает
-        if (v > 0 && sim.habitats.toLand(a.x + Math.sin(a.psi) * 6, a.z - Math.cos(a.psi) * 6) < 3 && a.st !== 'return') want = a.psi + 1.5;
+        const nearSpot = a.st === 'return' && Math.hypot(a.tx - a.x, a.tz - a.z) < 15;
+        if (v > 0 && !nearSpot && sim.habitats.toLand(a.x + Math.sin(a.psi) * 6, a.z - Math.cos(a.psi) * 6) < 3) want = a.psi + 1.5;
         a.psi = wrapPi(a.psi + clamp(wrapPi(want - a.psi), -0.8 * dt, 0.8 * dt));
         a.v += (v - a.v) * Math.min(1, dt);
         a.x += Math.sin(a.psi) * a.v * dt; a.z -= Math.cos(a.psi) * a.v * dt;
@@ -256,14 +260,7 @@ export const seal = {
   // отладка: любопытный тюлень выныривает у лодки
   show(sim, ctx, kind) {
     if (kind !== 'seal' && kind !== 'scene') return;
-    const b = ctx.boat;
-    // пул полон — берём самого дальнего
-    if (!sim.pools.seal.some((q) => !q.on)) {
-      let far = null;
-      for (const q of sim.pools.seal) if (!far || sim.boatDist(q.x, q.z) > sim.boatDist(far.x, far.z)) far = q;
-      if (far) sim.kill(far);
-    }
-    const a = sim.spawn('seal');
+    const b = ctx.boat, a = sim.spawnOrEvict('seal');
     if (!a) return;
     let home = null, bd = Infinity;
     for (const h of sim.habitats.haulouts ?? []) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < bd) { bd = d; home = h; } }

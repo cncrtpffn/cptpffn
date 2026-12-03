@@ -7,7 +7,7 @@ import { mulberry32 } from './math.js';
 //   buoys — [{ x, z, perch: [lx, ly, lz] | null }] в порядке якорей (якорь n + 1 — буй n, якорь 0 — лодка);
 //   boatPerches — [[lx, ly, lz]] точки на лодке (ласточка-гость).
 // Точка посадки (perch): { x, y, z, anchor, lx, ly, lz, by } — anchor −1 — неподвижная (x, y, z), иначе точка
-// (lx, ly, lz) в СК якоря; by — кто сидит. Состояние колоний (n — особей по видам, spooked — «спугнули») живёт прямо в них.
+// (lx, ly, lz) в СК якоря; by — кто сидит. Состояние колоний (n — особей по видам) живёт прямо в них.
 // Лежбище тюленей (haulout): { id, type: 'reef' | 'sand', x, z, spots: [{ x, y, z, psi (лицом к воде), tilt (по склону), by }], n: {} }.
 
 const CELL = 8; // клетка сетки расстояний до берега, м
@@ -105,7 +105,7 @@ export function buildHabitats({ map, hf, buoys = [], boatPerches = [], seed = 1,
     colonies.push({
       id: s.name, type: s.type, x: s.x, z: s.z, r, h: peak + (s.type === 'lighthouse' ? 35 : 15), size: n + (s.fishing ? 3 : 0),
       perches: [...scatter(s.x, s.z, (s.r ?? 40) + 80, 4, shoreRock, 14, 5).map(([x, z]) => fixed(x, z)), ...near(buoyPerches, s.x, s.z, 300)],
-      rafts: rafts(s.x, s.z, (s.r ?? 40) + 150), n: {}, spooked: 0,
+      rafts: rafts(s.x, s.z, (s.r ?? 40) + 150), n: {},
     });
   }
   for (const rf of map.reefs ?? []) {
@@ -117,7 +117,7 @@ export function buildHabitats({ map, hf, buoys = [], boatPerches = [], seed = 1,
     colonies.push({
       id: rf.name, type: 'reef', x: cx, z: cz, r: 25, h: 15 + rf.top[1], size: 6,
       perches: [...scatter(cx, cz, ext, 4, rock, 16, 5).map(([x, z]) => fixed(x, z)), ...near(buoyPerches, cx, cz, 300)],
-      rafts: rafts(cx, cz, ext + 80), n: {}, spooked: 0,
+      rafts: rafts(cx, cz, ext + 80), n: {},
     });
   }
 

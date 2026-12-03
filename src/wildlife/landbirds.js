@@ -1,5 +1,5 @@
 import { SPECIES } from './species.js';
-import { clamp, wrapPi } from './math.js';
+import { wrapPi, range, pick, turnTo } from './math.js';
 
 // Сухопутные птицы (docs/changes/wildlife): ласточки и вороны. Живут только днём: в сумерках улетают на ночёвку
 // к своему посёлку и пропадают, утром появляются снова (вне кадра).
@@ -10,9 +10,6 @@ import { clamp, wrapPi } from './math.js';
 // Ворона: walk — ходит у воды (кивки, клюёт), perch — сидит на камне, hop — перелетает, roost — на ночёвку.
 
 const P = [0, 0, 0];
-const range = (sim, [a, b]) => sim.rand(a, b);
-const pick = (sim, list) => list[Math.floor(sim.rng() * list.length)];
-const turnTo = (psi, want, rate, dt) => wrapPi(psi + clamp(wrapPi(want - psi), -rate * dt, rate * dt));
 const villages = (sim, quota) => sim.habitats.colonies.filter((c) => quota[c.type] && c.near);
 
 // улететь на ночёвку: к колонии вверх, там пропасть (или пропасть сразу вне кадра)
@@ -111,6 +108,7 @@ const swallow = {
       for (const c of villages(sim, W.quota)) {
         const quota = Math.round(W.quota[c.type] * sim.density);
         for (let tries = 0; (c.n.swallow ?? 0) < quota && tries < quota + 2; tries++) spawnSwallow(sim, c, ctx);
+        sim.trim('swallow', c, quota);
       }
       // гость: в среднем раз в guest.every с, вдали от суши, на тихом ходу и без крена
       const b = ctx.boat, G = W.guest;
@@ -130,7 +128,7 @@ const swallow = {
       return sim.rand(1, 2);
     }
     if (a.st === 'guest') {
-      if (!boatOk(sim, a, ctx) || sim.day < 0.4) leaveBoat(sim, a, ctx);
+      if (!boatOk(sim, a, ctx) || sim.day < 0.4 || a.t > 60) leaveBoat(sim, a, ctx); // не догнала за минуту — бросает
       return 0.5;
     }
     if (a.st === 'onboat') {
@@ -143,7 +141,7 @@ const swallow = {
       // перепархивает на другую точку
       if (sim.rng() < W.guest.hop) {
         const p = freeBoatPerch(sim);
-        if (p) { a.perch.by = null; a.perch = p; p.by = a; a.st = 'guest'; a.t = 0; a.v = 2; a.vy = 1.5; sim.setPose(a, 'fly', 8); }
+        if (p) { a.perch.by = null; a.perch = p; p.by = a; a.st = 'guest'; a.next = ''; a.t = 0; a.v = 2; a.vy = 1.5; sim.setPose(a, 'fly', 8); }
       }
       return 0.5;
     }
@@ -167,17 +165,20 @@ const swallow = {
         sim.perchPos(a.perch, P);
         const d = Math.hypot(P[0] - a.x, P[1] - a.y, P[2] - a.z);
         if (d < 4) {
-          // последние метры — прямо в точку, с торможением (лодка движется и кренится — по кругу не попасть)
-          const dx = P[0] - a.x, dy = P[1] - a.y, dz = P[2] - a.z, st = Math.min(d, Math.max(1, d * 1.6) * dt);
-          a.x += dx / d * st; a.y += dy / d * st; a.z += dz / d * st;
+          // последние метры — прямо в точку, с торможением, и вместе с точкой: лодка идёт и кренится, по кругу не попасть
+          if (a.next === 'near') { a.x += P[0] - a.tx; a.y += P[1] - a.ty; a.z += P[2] - a.tz; }
+          a.next = 'near'; a.tx = P[0]; a.ty = P[1]; a.tz = P[2];
+          const dx = P[0] - a.x, dy = P[1] - a.y, dz = P[2] - a.z, dn = Math.max(1e-4, Math.hypot(dx, dy, dz)), st = Math.min(dn, Math.max(1, dn * 1.6) * dt);
+          a.x += dx / dn * st; a.y += dy / dn * st; a.z += dz / dn * st;
           const k = Math.min(1, dt * 5);
-          a.psi = turnTo(a.psi, d > 1 ? Math.atan2(dx, -dz) : ctx.boat.psi, 6, dt); a.pitch *= 1 - k; a.roll *= 1 - k; a.v = st / dt;
+          a.psi = turnTo(a.psi, dn > 1 ? Math.atan2(dx, -dz) : ctx.boat.psi, 6, dt); a.pitch *= 1 - k; a.roll *= 1 - k; a.v = st / dt;
         } else {
-          const v = d < 6 ? Math.max(1.5, d * 1.5) : 9;
+          a.next = '';
+          const v = d < 6 ? Math.max(1.5, d * 1.5) : 9 + ctx.boat.u;
           sim.flyTo(a, P[0], d < 8 ? P[1] : P[1] + 2, P[2], v, dt, W.turn * (d < 6 ? 2 : 1), false, d < 12);
         }
         if (d < 2) sim.setPose(a, 'flare', 10);
-        if (d < 0.12) {
+        if (Math.hypot(P[0] - a.x, P[1] - a.y, P[2] - a.z) < 0.12) {
           a.st = 'onboat'; a.t = 0; a.v = a.vy = a.pitch = a.roll = 0; a.cx = ctx.boat.psi; a.cz = ctx.boat.u; a.tx = sim.time;
           sim.setPose(a, 'perch', 10);
         }
@@ -252,6 +253,7 @@ const crow = {
       for (const c of villages(sim, K.quota)) {
         const quota = Math.round(K.quota[c.type] * sim.density);
         for (let tries = 0; (c.n.crow ?? 0) < quota && tries < quota + 2; tries++) spawnCrow(sim, c, ctx);
+        sim.trim('crow', c, quota);
       }
     }
     for (const a of sim.pools.crow) {

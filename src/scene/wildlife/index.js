@@ -20,7 +20,7 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
   const ground = world.terrain.userData.heightAt ?? world.hf.sample;
   const buoys = buoyDefs.map((d) => ({ x: d.x, z: d.z, perch: BUOY_PERCH[d.kind ?? 'regatta'] ?? null }));
   // места — по видимому рельефу: меш идёт по узлам 4 м, мелких камней рифа поля высот на нём нет
-  const habitats = buildHabitats({ map, hf: world.hf, buoys, boatPerches: BOAT_PERCHES, seed, ground: (x, z) => ground(x, z) ?? world.hf.sample(x, z) });
+  const habitats = buildHabitats({ map, hf: world.hf, buoys, boatPerches: BOAT_PERCHES, seed, ground });
   const capsAll = touch ? CAPS.touch : CAPS.desktop;
   const caps = { ...Object.fromEntries(SPECIES_ON.map((sp) => [sp, capsAll[sp]])), ring: capsAll.ring, school: capsAll.school };
   const radius = touch ? 250 : 350;

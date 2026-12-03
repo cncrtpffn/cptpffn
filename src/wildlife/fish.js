@@ -1,10 +1,10 @@
 import { SCHOOL } from './species.js';
+import { range } from './math.js';
 
 // Косяки мелкой рыбы и прыгающие рыбки (docs/changes/wildlife). Сам косяк не рисуется (вода непрозрачная): он
 // невидимо бродит, потом «кипит» у поверхности — выпрыгивают рыбки (особи вида fish), расходятся кольца, —
 // и рассыпается от лодки, от толпы хищников или со временем. Кипение — приманка: хищники занимают места (slots).
 
-const range = (sim, [a, b]) => sim.rand(a, b);
 
 function school() {
   return { on: false, st: '', t: 0, until: 0, x: 0, z: 0, tx: 0, tz: 0, taken: { gull: 0, cormorant: 0, seal: 0 }, crowdT: 0, jumpAcc: 0, ringAcc: 0 };
@@ -60,7 +60,10 @@ export const fish = {
   tick(sim, dt, ctx) {
     const R = sim.radius + sim.slack, b = ctx.boat;
     for (const s of sim.schools) {
-      if (s.on && Math.hypot(s.x - b.x, s.z - b.z) > R + 100) s.on = false;
+      if (!s.on || Math.hypot(s.x - b.x, s.z - b.z) <= R + 100) continue;
+      // пул косяков переиспользуется — хищники отпускают его сейчас, а не когда-нибудь потом
+      for (const sp in sim.pools) for (const a of sim.pools[sp]) if (a.school === s) release(a);
+      s.on = false;
     }
     sim.schoolTimer = (sim.schoolTimer ?? 0) - dt;
     if (sim.initial || sim.schoolTimer <= 0) {
@@ -118,7 +121,8 @@ export const fish = {
     if (kind !== 'scene' && kind !== 'school') return;
     const b = ctx.boat, s = sim.schools.find((q) => !q.on) ?? sim.schools[0];
     if (!s) return;
-    if (!s.on) s.taken.gull = s.taken.cormorant = s.taken.seal = 0;
+    if (s.on) for (const sp in sim.pools) for (const a of sim.pools[sp]) if (a.school === s) release(a);
+    s.taken.gull = s.taken.cormorant = s.taken.seal = 0;
     s.on = true; s.x = b.x + Math.sin(b.psi) * 45; s.z = b.z - Math.cos(b.psi) * 45;
     startBoil(sim, s);
   },
