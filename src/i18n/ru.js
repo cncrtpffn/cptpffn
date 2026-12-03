@@ -233,6 +233,7 @@ export default {
   'weather.seaAuto': 'Волнение от ветра',
   'weather.seaState': 'Волнение вручную',
   'weather.timeOfDay': 'Время суток',
+  'weather.timeRuns': 'Время идёт',
   'weather.clouds': 'Облачность',
   'weather.righten': 'Поставить лодку',
   'weather.resetBoat': 'Вернуть в начало',

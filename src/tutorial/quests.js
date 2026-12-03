@@ -19,7 +19,7 @@
 
 const ALL_AUTO = { sheet: true, board: true, crew: true, reef: true };
 // мир уроков курса: песочница, утро, кучевые облака, волнение от ветра
-const LESSON_WORLD = { map: 'school', timeOfDay: 0.21, clouds: 'cumulus', sea: { auto: true } };
+const LESSON_WORLD = { map: 'school', timeOfDay: 0.27, clouds: 'cumulus', sea: { auto: true } };
 // зона уроков в песочнице — открытая вода x −60…360, z −40…90; у каждого урока свои знаки (поле marks)
 // буи урока 1 «Руль и ход» (старт (150, 80), курс 325°): h-look — справа сзади, чтобы развернуть камеру;
 // h-1 — 67 м, в 25° правее носа; h-2 — 40 м к северу от h-1 (галфвинд)

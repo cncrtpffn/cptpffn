@@ -624,7 +624,8 @@ try {
 // --- сохранение мира (src/save.js): раз в 5 с плавания, при сворачивании и закрытии вкладки.
 // Во время урока не пишем — лодку перенёс урок; после перезагрузки она там, где была до урока
 let saveOn = useSave && !!store, saveTimer = 0, savedAt = saved?.at ?? 0;
-const sceneState = () => panel?.state ?? { timeOfDay: START.timeOfDay, clouds: START.weather.clouds, preset: START.weather.preset };
+// время — с часов окружения (идёт само), облака и пресет — из панели погоды
+const sceneState = () => ({ ...(panel?.state ?? { clouds: START.weather.clouds, preset: START.weather.preset }), timeOfDay: env.timeOfDay });
 function saveNow() {
   if (!saveOn || quests?.lessonActive) return;
   const w = snapshot({ mapId: MAP_ID, boat, wind, sea, scene: sceneState(), cam: followCam });
@@ -694,6 +695,8 @@ const camPitch = (P.campitch || 0) * DEG;
 if ('reefs' in P) boat.sail.setReef(Math.trunc(P.reefs));
 if ('board' in P) boat.board = P.board;
 if ('tod' in P) env.setTimeOfDay(P.tod);
+// часы суток стоят в уроке (свет урока задан его миром) и с ?tod — воспроизводимые скриншоты
+if (LESSON || 'tod' in P) env.clock.running = false;
 if ('clouds' in P) env.setCloudType(weatherId(P.clouds), true);
 // автопилот отладки: руль держит угол к ветру, остальное — ассистент
 const autoTwa = (P.twa || 60) * DEG;

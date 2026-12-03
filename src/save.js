@@ -1,10 +1,11 @@
 // Сохранение мира между сессиями: время суток, погода, лодка, камера — та же структура, что start.json.
-// Хранится в localStorage['catboat.save.<карта>'] как { v: 1, map, at, timeOfDay, weather, boat, camera }.
+// Хранится в localStorage['catboat.save.<карта>'] как { v: 2, map, at, timeOfDay, weather, boat, camera }.
+// timeOfDay — часы суток 0..1 (0 — полночь, 0.5 — полдень); в v1 это была дневная дуга, переводится при чтении.
 // Файл сохранения — мир + прогресс обучения (catboat.quests) + авто-матрос (catboat.assist).
 // Без three и DOM: грузится в jsc (src/debug/run-save.mjs). store — объект с getItem/setItem/removeItem.
 import { PROGRESS_KEY } from './tutorial/progress.js';
 
-const VERSION = 1;
+const VERSION = 2;
 const PREFIX = 'catboat.save.';
 export const ASSIST_KEY = 'catboat.assist';
 export const COMPASS_KEY = 'catboat.compass'; // компас вокруг лодки: '0' — выключен
@@ -26,16 +27,19 @@ const wrap360 = (a) => ((a % 360) + 360) % 360;
 const LEGACY_WEATHER = { 'Ясно': 'clear', 'Кучевые': 'cumulus', 'Перистые': 'cirrus', 'Пасмурно': 'overcast', 'Холодный фронт': 'front', 'Гроза': 'thunder', 'Штиль': 'calm', 'Лёгкий бриз': 'light', 'Умеренный': 'moderate', 'Свежий ветер': 'fresh', 'Крепкий ветер': 'strong', 'Шторм': 'storm' };
 export const weatherId = (v) => LEGACY_WEATHER[v] ?? v;
 
+// v1: время — дуга от восхода (0) до заката (1); в часах суток она занимает 0.1…0.9 (ночь — 0.2 суток)
+const fromV1 = (v, t) => (v === 1 ? Math.round((0.1 + 0.8 * t) * 1000) / 1000 : t);
+
 // проверка сохранения мира: битые и лишние поля отбрасываются, null — сохранение негодно целиком
 export function cleanWorld(d) {
-  if (!d || typeof d !== 'object' || d.v !== VERSION) return null;
+  if (!d || typeof d !== 'object' || (d.v !== VERSION && d.v !== 1)) return null;
   const w = d.weather ?? {}, wi = w.wind ?? {}, s = w.sea ?? {}, b = d.boat ?? {}, c = d.camera ?? {};
   const boat = pick({ x: num(b.x), z: num(b.z), headingDeg: num(b.headingDeg), reefs: num(b.reefs), board: num(b.board) });
   // без координат лодки сохранение бессмысленно
   if (boat?.x === undefined || boat?.z === undefined) return null;
   return pick({
     v: VERSION, map: str(d.map), at: num(d.at),
-    timeOfDay: num(d.timeOfDay) === undefined ? undefined : Math.min(1, Math.max(0, d.timeOfDay)),
+    timeOfDay: num(d.timeOfDay) === undefined ? undefined : fromV1(d.v, Math.min(1, Math.max(0, d.timeOfDay))),
     weather: pick({
       preset: str(w.preset) && weatherId(w.preset), clouds: str(w.clouds) && weatherId(w.clouds),
       wind: pick({ speed: num(wi.speed), dirDeg: num(wi.dirDeg), gusts: bool(wi.gusts), gustStrength: num(wi.gustStrength), shiftDeg: num(wi.shiftDeg) }),
@@ -100,7 +104,7 @@ export function exportBundle(store, mapId) {
 export function importBundle(store, text) {
   const d = typeof text === 'string' ? parse(text) : text;
   if (!d || d.kind !== 'catboat-save') return { ok: false, error: 'not-save' };
-  if (d.v !== VERSION) return { ok: false, error: 'version' };
+  if (d.v !== VERSION && d.v !== 1) return { ok: false, error: 'version' }; // мир v1 переведёт cleanWorld
   const world = d.world == null ? null : cleanWorld(d.world);
   if (d.world != null && (!world || !world.map)) return { ok: false, error: 'broken' };
   // прогресс проверит createProgress при загрузке (чужие id и битые записи отбрасываются); здесь — только форма

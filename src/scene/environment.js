@@ -115,12 +115,27 @@ export function createEnvironment(scene, cfg) {
 
   const sunDir = new THREE.Vector3(0.4, 0.8, 0.3);
 
+  // Часы суток: timeOfDay 0..1 — 0 полночь, 0.5 полдень, круг за daySeconds. Ночь (доля night) — короткие
+  // светлые сумерки высоких широт: солнце уходит под северный горизонт на 8°, в полночь — ещё на dip°, на севере зарево.
+  // running — время идёт (стоит на паузе, в уроках и с ?tod)
+  const clock = { running: true, daySeconds: 600, night: 0.2, dip: 1 };
   let dayPhase;
-  function setTimeOfDay(t) {
-    dayPhase = t;
-    // на краях суток солнце уходит на 8° под горизонт — сумерки со звёздами
-    const elev = (-8 + 85 * Math.pow(Math.sin(Math.PI * t), 1.5)) * Math.PI / 180;
-    const az = (-80 + 160 * t) * Math.PI / 180; // восток -> запад
+  function setTimeOfDay(c) {
+    dayPhase = ((c % 1) + 1) % 1;
+    const n2 = clock.night / 2;
+    let elev, az;
+    if (dayPhase >= n2 && dayPhase <= 1 - n2) {
+      // день: на краях дуги солнце на 8° под горизонтом — восход и закат с сумерками
+      const t = (dayPhase - n2) / (1 - 2 * n2);
+      elev = -8 + 85 * Math.pow(Math.sin(Math.PI * t), 1.5);
+      az = -80 + 160 * t; // восток -> юг -> запад
+    } else {
+      // ночь: от заката через север к восходу, на дне глубже на dip
+      const n = (dayPhase > 0.5 ? dayPhase - (1 - n2) : dayPhase + n2) / (2 * n2);
+      elev = -8 - clock.dip * Math.sin(Math.PI * n);
+      az = 80 + 200 * n;
+    }
+    elev *= Math.PI / 180; az *= Math.PI / 180;
     sunDir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
     applyLighting();
   }
@@ -148,6 +163,7 @@ export function createEnvironment(scene, cfg) {
 
   const tmp = new THREE.Vector3();
   function update(dt, waves, wind, boat, camera) {
+    if (clock.running && dt > 0) setTimeOfDay(dayPhase + dt / clock.daySeconds);
     // тень вокруг камеры: центр сдвинут от лодки туда, куда смотрит камера, на полокна — лодка всегда в тени
     let cx = boat.x, cz = boat.z;
     if (camera) {
@@ -172,7 +188,7 @@ export function createEnvironment(scene, cfg) {
   // смена погоды сбрасывает и ручную дальность тумана — даже если облачность та же
   const setCloudType = (name, instant) => { clouds.setType(name, instant); fogOv = NaN; applyLighting(); };
   return {
-    update, setTimeOfDay, setCloudType, cloudTypes: Object.keys(CLOUD_TYPES), get overcast() { return clouds.state.overcast; }, sun, hemi, sunDir, buoys: buoys.map((b) => b.g), sky, clouds,
+    update, setTimeOfDay, clock, get timeOfDay() { return dayPhase; }, set timeOfDay(v) { setTimeOfDay(v); }, setCloudType, cloudTypes: Object.keys(CLOUD_TYPES), get overcast() { return clouds.state.overcast; }, sun, hemi, sunDir, buoys: buoys.map((b) => b.g), sky, clouds,
     // выключенный туман снимается со сцены, цвет и дальность продолжают обновляться — при включении он сразу верный
     fog, get fogEnabled() { return scene.fog === fog; }, set fogEnabled(v) { scene.fog = v ? fog : null; },
   };

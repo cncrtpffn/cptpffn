@@ -31,7 +31,7 @@ const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + 
 export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start, resolution, perfOverlay }) {
   if (!menu?.folders) throw new Error('weather-menu.json не загружен');
   const gui = new GUI({ title: t('weather.title'), width: 270 });
-  const state = { preset: start.weather.preset, timeOfDay: start.timeOfDay, clouds: start.weather.clouds };
+  const state = { preset: start.weather.preset, clouds: start.weather.clouds };
 
   // ручные волны: две системы, меняются сразу, без нарастания и затухания
   // стартовые значения — как волнение от ветра (main.js, Waves.configure)
@@ -50,7 +50,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
   const objs = {
     wind, sea, waves, state, manual, env, panel, derived: { beaufort: '' },
     water: water.settings, reflection: water.reflection, surf: water.surf, wake: wake.settings,
-    bowWave: bowWave.settings, particles: particles.settings, moon: env.sky.moon, skyPath: env.sky.path, fog: env.fog,
+    bowWave: bowWave.settings, particles: particles.settings, clock: env.clock, moon: env.sky.moon, skyPath: env.sky.path, fog: env.fog,
     resolution: rs, perfOverlay: perfOverlay.state, terrain: world.terrain, settle: world.settle.group, veg: world.veg.group,
   };
   const lists = { presets: () => options(Object.keys(PRESETS), 'weather.preset.'), clouds: () => options(env.cloudTypes, 'clouds.') };
@@ -84,10 +84,9 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     },
     manualToggle: setManual,
     manualApply: applyManual,
-    timeOfDay: (v) => env.setTimeOfDay(v),
     clouds: (v) => env.setCloudType(v),
-    // луна и дорожка пересчитываются вместе с небом
-    sky: () => env.setTimeOfDay(state.timeOfDay),
+    // луна, дорожка и форма ночи пересчитываются вместе с небом
+    sky: () => env.setTimeOfDay(env.timeOfDay),
     ratio: () => { rs.auto = false; refreshAll(); },
     debug: (v) => { saveState('weather.debug', v); showDebug(); },
   };
@@ -158,8 +157,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
   }, true);
   sync();
 
-  env.setTimeOfDay(state.timeOfDay);
   env.setCloudType(state.clouds, true);
-  gui.state = state; // время суток, облачность, пресет — для сохранения (src/save.js)
+  gui.state = state; // облачность, пресет — для сохранения (src/save.js); время — env.timeOfDay
   return gui;
 }

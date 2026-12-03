@@ -1,7 +1,11 @@
 {
   "folders": [
     { "id": "scene", "t": "weather.f.scene", "open": true, "items": [
-      { "obj": "state", "key": "timeOfDay", "min": 0, "max": 1, "step": 0.01, "t": "weather.timeOfDay", "on": "timeOfDay" },
+      { "obj": "env", "key": "timeOfDay", "min": 0, "max": 1, "step": 0.001, "t": "weather.timeOfDay", "listen": true, "note": "0 — полночь, 0.5 — полдень" },
+      { "obj": "clock", "key": "running", "t": "weather.timeRuns" },
+      { "debug": true, "obj": "clock", "key": "daySeconds", "min": 10, "max": 1800, "step": 10, "name": "Длина суток, с" },
+      { "debug": true, "obj": "clock", "key": "night", "min": 0.05, "max": 0.4, "step": 0.01, "name": "Доля ночи", "on": "sky", "note": "часть суток, когда солнце под северным горизонтом" },
+      { "debug": true, "obj": "clock", "key": "dip", "min": 0, "max": 6, "step": 0.5, "name": "Глубина ночи, °", "on": "sky", "note": "насколько солнце в полночь ниже −8°" },
       { "obj": "state", "key": "clouds", "options": "clouds", "t": "weather.clouds", "on": "clouds" },
       { "debug": true, "obj": "moon", "key": "enabled", "name": "Луна", "on": "sky", "note": "луна в сумерках напротив солнца и её искры на воде" },
       { "debug": true, "obj": "moon", "key": "lift", "min": 0, "max": 40, "step": 1, "name": "Высота луны, °", "on": "sky" },

@@ -22,7 +22,7 @@ function memStore(init = {}) {
 }
 
 const START = {
-  timeOfDay: 0.21,
+  timeOfDay: 0.27,
   weather: { preset: 'moderate', clouds: 'cumulus', wind: { speed: 7, dirDeg: 0, gusts: true, gustStrength: 0.3, shiftDeg: 12 }, sea: { auto: true, state: 0.3 } },
   boat: { x: 160, z: -90, headingDeg: 90, reefs: 0, board: 1 },
   camera: { mode: 'orbit', angleDeg: 45, distance: 32 },
@@ -60,16 +60,20 @@ const cam = { mode: 'chase', azimuth: -30 * DEG + 200 * DEG, distance: 21.3, dec
 {
   const st = memStore({ [saveKey('demo')]: '{не json' });
   check(readSave(st, 'demo') === null, 'битый JSON — нет сохранения');
-  st.setItem(saveKey('demo'), JSON.stringify({ v: 2, boat: { x: 1, z: 2 } }));
+  st.setItem(saveKey('demo'), JSON.stringify({ v: 3, boat: { x: 1, z: 2 } }));
   check(readSave(st, 'demo') === null, 'чужая версия — нет сохранения');
   st.setItem(saveKey('demo'), JSON.stringify({ v: 1, boat: { x: null, z: 2 } }));
   check(readSave(st, 'demo') === null, 'без координат — нет сохранения');
-  st.setItem(saveKey('demo'), JSON.stringify({ v: 1, timeOfDay: 7, weather: { wind: { speed: 'быстро', dirDeg: 45 } }, boat: { x: 1, z: 2, headingDeg: 'N' }, camera: { mode: 'drone', distance: 20 } }));
+  st.setItem(saveKey('demo'), JSON.stringify({ v: 2, timeOfDay: 7, weather: { wind: { speed: 'быстро', dirDeg: 45 } }, boat: { x: 1, z: 2, headingDeg: 'N' }, camera: { mode: 'drone', distance: 20 } }));
   const r = readSave(st, 'demo');
   const m = mergeStart(START, r);
   check(r.boat.headingDeg === undefined && r.camera.mode === undefined, 'битые поля отброшены');
   check(m.timeOfDay === 1 && m.weather.wind.speed === 7 && m.weather.wind.dirDeg === 45 && m.camera.mode === 'orbit' && m.camera.distance === 20, 'годные поля применены, время в 0..1');
   check(mergeStart(START, null) === START, 'без сохранения — start.json');
+  // v1: время — дневная дуга 0..1, в часах суток — 0.1…0.9
+  st.setItem(saveKey('demo'), JSON.stringify({ v: 1, timeOfDay: 0.21, boat: { x: 1, z: 2 } }));
+  const r1 = readSave(st, 'demo');
+  check(r1.v === 2 && r1.timeOfDay === 0.268, `v1: время дуги 0.21 → часы ${r1.timeOfDay}`);
   check(readSave(null, 'demo') === null, 'без хранилища — без ошибок');
   const thrower = { getItem() { throw new Error('denied'); } };
   check(readSave(thrower, 'demo') === null, 'хранилище бросает — без ошибок');
