@@ -159,6 +159,7 @@ export default {
   'feat.boat': 'лодка',
   'feat.bowwave': 'бурун',
   'feat.particles': 'брызги',
+  'feat.wildlife': 'живность',
   'feat.bowspray': 'брызги от носа',
   'feat.shorespray': 'брызги прибоя',
   'feat.crestspray': 'срыв гребней',

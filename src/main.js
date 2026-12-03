@@ -11,6 +11,7 @@ import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
 import { createParticles } from './scene/particles.js';
+import { createWildlife } from './scene/wildlife/index.js';
 import { createBowSpray } from './scene/spray.js';
 import { createBowWave } from './scene/bow-wave.js';
 import { createTestBowls } from './debug/test-bowl.js';
@@ -231,6 +232,16 @@ const bowSpray = emitter('bowspray', t('feat.bowspray'), () => createBowSpray(pa
 const shoreSpray = emitter('shorespray', t('feat.shorespray'), () => createShoreSpray(particles, shoreMap));
 const crestSpray = emitter('crestspray', t('feat.crestspray'), () => createCrestSpray(particles));
 const followCam = critical('camera', t('feat.camera'), () => new FollowCamera(camera, canvas));
+// живность (docs/changes/wildlife): на картах с флагом wildlife, кроме стенда «только море»; ?wildlife=0|1|show
+const wildlifeOn = 'wildlife' in P ? P.wildlife !== '0' : !!MAP.wildlife && !P.sea;
+const noWildlife = () => ({ meshes: [], settings: { enabled: false, density: 1, perches: false }, stats: { ms: 0, counts: '' },
+  update() {}, show() {}, reset() {} });
+const wildlife = wildlifeOn
+  ? optional('wildlife', t('feat.wildlife'), () => createWildlife({ map: MAP, world, waves, water, boatMesh, buoyDefs, buoyGroups: env.buoys,
+    touch: isTouchDevice(), seed: MAP.seed ?? 1 }), noWildlife)
+  : noWildlife();
+if (wildlife.meshes.length) scene.add(...wildlife.meshes);
+if (P.wildlife === 'show') wildlife.show('scene');
 // в отражение — крупное: суша, постройки, деревья, буи, облака, лодка без мелочи; свет — весь.
 // Трава, кусты и камни (прототип мельче 1.5 м) — почти миллион треугольников, в отражении на половинном разрешении не видны
 scene.traverse((o) => { if (o.isLight) markReflected(o); });
@@ -257,6 +268,7 @@ register('bowwave', t('feat.bowwave'), [bowWave.mesh, bowWave.lines], () => {
   Object.assign(bowWave.settings, { enabled: false, waterline: false });
   if (bowWave.mesh) hideAll([bowWave.mesh, bowWave.lines]);
 });
+register('wildlife', t('feat.wildlife'), wildlife.meshes, () => { wildlife.settings.enabled = false; hideAll(wildlife.meshes); });
 register('wake', t('feat.wake'), [], () => { wake.settings.enabled = false; wake.reset(); });
 register('planar', t('feat.planar'), [], () => { water.reflection.objects = false; });
 register('world', t('feat.worldDetail'), [world.group]);
@@ -297,7 +309,7 @@ const actions = {
     hud.toast(t('toast.rescued'));
   },
 };
-const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
+const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, actions, start: START, resolution, perfOverlay }));
 input.bindKeyHints(document.getElementById('hud'));
 // ассистент («авто-матрос», src/physics/assist.js): ведёт всё, кроме руля; шкот заменяет телеграф.
 // По умолчанию выключен, выбор помнится; ?assist=0|1 — задать на этот запуск
@@ -788,6 +800,7 @@ function step(now) {
   env.update(halted ? 0 : dt, waves, wind, boat, camera);
   followCam.update(dt || 0.016, boat, boatMesh);
   world.update(camera.position);
+  tick('wildlife', () => wildlife.update(halted ? 0 : dt, { boat, wind, env, camera }));
   if (camPitch) camera.rotateX(camPitch);
   if (!halted) tick('advice', () => { advice = advisor.update(dt, boat, wind); });
   let qTarget = null, qHighlight = null;
@@ -829,4 +842,4 @@ diag.started();
 requestAnimationFrame(frame);
 
 // отладка из консоли
-window.__sim = { world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };
+window.__sim = { wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };

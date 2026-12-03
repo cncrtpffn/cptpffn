@@ -28,7 +28,7 @@ const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + 
 // из handlers; listen, disabled; note — подсказка при наведении; { folder: {…} } — вложенная папка.
 // У папки id — ключ запоминания свёрнутости, open — раскрыта, пока свёрнутость не запомнена.
 // debug (у папки или пункта) — видно, только когда включена галка «Отладка» (panel.debug, запоминается)
-export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start, resolution, perfOverlay }) {
+export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, actions, start, resolution, perfOverlay }) {
   if (!menu?.folders) throw new Error('weather-menu.json не загружен');
   const gui = new GUI({ title: t('weather.title'), width: 270 });
   const state = { preset: start.weather.preset, clouds: start.weather.clouds };
@@ -52,10 +52,12 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     water: water.settings, reflection: water.reflection, surf: water.surf, wake: wake.settings,
     bowWave: bowWave.settings, particles: particles.settings, clock: env.clock, moon: env.sky.moon, skyPath: env.sky.path, fog: env.fog,
     resolution: rs, perfOverlay: perfOverlay.state, terrain: world.terrain, settle: world.settle.group, veg: world.veg.group,
+    wildlife: wildlife.settings, wildlifeStats: wildlife.stats,
   };
   const lists = { presets: () => options(Object.keys(PRESETS), 'weather.preset.'), clouds: () => options(env.cloudTypes, 'clouds.') };
   const dyn = { ratioMax: Math.max(1, rs.max) };
-  const buttons = { righten: actions.righten, resetBoat: actions.resetBoat, logs: () => window.diag.open() }; // лог: src/diag/diag.js
+  const buttons = { righten: actions.righten, resetBoat: actions.resetBoat, logs: () => window.diag.open(), // лог: src/diag/diag.js
+    wildlifeScene: () => wildlife.show('scene'), wildlifeReset: () => wildlife.reset() };
   const refs = {}; // контролы по 'obj.key' — для обработчиков
   const refreshAll = () => gui.controllersRecursive().forEach((c) => c.updateDisplay());
 

@@ -18,6 +18,14 @@ const CARDINAL = {
   'cardinal-e': { bands: [BLACK, YELLOW, BLACK], cones: [-1, 1] },
   'cardinal-w': { bands: [YELLOW, BLACK, YELLOW], cones: [1, -1] },
 };
+// Точки посадки птиц на буях (живность, docs/changes/wildlife): [x, y, z] в СК буя по виду (regatta — без kind);
+// у гоночных и стартовых знаков, у зелёного конуса садиться некуда
+export const BUOY_PERCH = {
+  regatta: [0, 3.0, 0], // верх шеста
+  'lateral-red': [0, 2.5, 0], // верх топовой банки
+  'cardinal-n': [0.55, 0.4, 0], 'cardinal-s': [0.55, 0.4, 0], 'cardinal-e': [0.55, 0.4, 0], 'cardinal-w': [0.55, 0.4, 0], // обод поплавка
+  isolated: [0.55, 0.4, 0],
+};
 const buoyMats = new Map();
 const buoyMat = (c) => buoyMats.get(c) ?? buoyMats.set(c, flat(c)).get(c);
 function makeBuoy(def) {

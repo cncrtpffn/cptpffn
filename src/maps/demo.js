@@ -10,6 +10,7 @@ export const DEMO = {
   seaDepth: 34,
   minDepth: 40,
   plan: 'v2', // планировщик с новой сетью улиц (периметры зон, T-перекрёстки, уклоны) — см. world.js
+  wildlife: true, // птицы, тюлени, рыба (src/wildlife, docs/changes/wildlife)
   smoothTerrain: true, // гладкое затенение рельефа (нормали по полю высот) вместо граней flatShading — см. terrain-mesh.js
 
   islands: [

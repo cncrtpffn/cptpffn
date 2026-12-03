@@ -12,6 +12,14 @@
 export const SPECIES = {
   gull: {
     kind: 'bird', name: 'чайка', stand: 0.17, scale: 1,
+    // поведение: скорости м/с, повороты рад/с, времена с; startle — дистанция вспугивания min(max, base + perSpeed·u)
+    beh: {
+      speed: 9, soar: 7.5, turn: 1.4,
+      startle: { base: 12, perSpeed: 2, max: 26 }, flee: [40, 120],
+      stay: { perch: [30, 120], raft: [30, 120], soar: [15, 50] },
+      share: { soar: 0.5, perch: 0.3, raft: 0.2 },
+      follow: { max: 2, maxPort: 5, portDist: 300, back: [8, 16], up: [5, 10], time: [40, 150], chance: 0.25, minSpeed: 1.5 },
+    },
     poses: {
       fly: { hz: 2.6, amp: 0.6, raise: 0.12 },
       glide: { raise: 0.1 },
@@ -70,4 +78,10 @@ export const SPECIES = {
       jump: { hz: 7, amp: 0.5, bend: 0.4 },
     },
   },
+};
+
+// Лимиты особей на вид: десктоп / тач (на таче вдвое меньше)
+export const CAPS = {
+  desktop: { gull: 40, cormorant: 10, swallow: 18, crow: 12, seal: 10, fish: 24 },
+  touch: { gull: 20, cormorant: 5, swallow: 10, crow: 6, seal: 5, fish: 12 },
 };

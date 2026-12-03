@@ -146,6 +146,14 @@
       { "obj": "particles", "key": "shore", "name": "Прибой и скалы" },
       { "obj": "particles", "key": "crest", "name": "Срыв гребней" }
     ] },
+    { "id": "Живность", "name": "Живность", "debug": true, "items": [
+      { "obj": "wildlife", "key": "enabled", "name": "Живность" },
+      { "obj": "wildlife", "key": "density", "min": 0, "max": 2, "step": 0.1, "name": "Плотность", "note": "множитель числа особей в колониях" },
+      { "obj": "wildlife", "key": "perches", "name": "Места", "note": "красные — посадка, синие — вода у колоний, жёлтые — центры кругов" },
+      { "obj": "wildlifeStats", "key": "counts", "name": "Сейчас", "listen": true, "disabled": true },
+      { "action": "wildlifeScene", "name": "Сцена у лодки" },
+      { "action": "wildlifeReset", "name": "Заново" }
+    ] },
     { "id": "Туман", "name": "Туман", "debug": true,
       "note": "прячет стык сетки воды с дальним кольцом и край кольца на горизонте; дальность задаёт облачность, правка держится до её смены",
       "items": [
