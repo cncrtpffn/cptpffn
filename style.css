@@ -90,7 +90,7 @@ kbd[data-key]:active { background: var(--bar); transform: translateY(1px); }
 .chip.opt { box-shadow: inset 0 0 0 2px var(--opt); }
 .chip.on.opt { box-shadow: inset 0 0 0 2px var(--opt), inset 0 0 0 3px #fff; }
 .bar .marker { position: absolute; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); left: 50%; transform: translateX(-50%); transition: left 0.1s linear; }
-.chips { display: flex; gap: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; } /* перенос — для длинных переводов (?lang=pseudo) */
 .chip { padding: 2px 7px; white-space: nowrap; border-radius: 999px; background: #eee6d5; color: var(--ink-soft); font-weight: 700; }
 .chip.on { background: var(--ink); color: #fff; }
 .chip.off { opacity: 0.35; } /* ступень телеграфа вне пределов урока */

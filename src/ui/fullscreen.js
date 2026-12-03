@@ -1,6 +1,7 @@
 // Полноэкранный режим через Fullscreen API. На iPhone API для элементов нет —
 // там кнопки скрыты, а без интерфейса браузера можно играть, добавив сайт на экран «Домой».
 import { ICONS } from './icons.js';
+import { t } from '../i18n/index.js';
 
 const doc = document;
 const el = doc.documentElement;
@@ -25,7 +26,7 @@ export function setupFullscreen(buttons, { lockPortrait = false } = {}) {
     const on = !!current();
     buttons.forEach((b) => {
       b.innerHTML = on ? ICONS.fullscreenExit : ICONS.fullscreen;
-      b.title = on ? 'Выйти из полноэкранного режима' : 'Полный экран';
+      b.title = t(on ? 'ui.fullscreenExit' : 'ui.fullscreen');
       b.setAttribute('aria-label', b.title);
     });
   };

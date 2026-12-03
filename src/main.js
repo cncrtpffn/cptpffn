@@ -39,7 +39,7 @@ import { applyIcons } from './ui/icons.js';
 import { createPerf, createAdaptiveResolution, createPerfOverlay } from './perf.js';
 import { readParams } from './params.js';
 import { createLoading } from './ui/loading.js';
-import { t, pick } from './i18n/index.js';
+import { t, pick, LOCALE } from './i18n/index.js';
 import { applyDom } from './ui/i18n-dom.js';
 import { register, optional, critical, criticalAsync, tick, guardFrame, installShaderGuard, processShaderErrors, compileAndCheck } from './diag/features.js';
 import './debug/polar.js';
@@ -288,10 +288,10 @@ const actions = {
   // шкот потравлен, у ассистента — «стоп»
   rescue: () => {
     if (boat.capsized) return;
-    if (!boat.rescue(shoreMap, obstacles)) { hud.toast('Не нашли глубину рядом', ''); return; }
+    if (!boat.rescue(shoreMap, obstacles)) { hud.toast(t('toast.rescueFailed'), ''); return; }
     wake.reset(); bowWave.reset(); advisor.reset();
     if (assistOn) { assist.reset(); assist.telegraph = assist.tgMin; }
-    hud.toast('Лодку вывели на глубину');
+    hud.toast(t('toast.rescued'));
   },
 };
 const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
@@ -323,12 +323,12 @@ const setAssist = (v, save = true) => {
   btnAssist.setAttribute('aria-pressed', String(v));
   if (!save) return; // начальное состояние — без тоста
   try { localStorage.setItem(ASSIST_KEY, v ? '1' : '0'); } catch { /* хранилище недоступно */ }
-  hud.toast(v ? 'Авто-матрос включён — вам руль и ход' : 'Авто-матрос выключен — всё управление ваше');
+  hud.toast(t(v ? 'toast.assistOn' : 'toast.assistOff'));
 };
 setAssist(assistOn, false);
 input.on('assist', () => {
   // в уроке помощь задаёт урок
-  if (quests?.lessonActive) { hud.toast('Помощь в уроке задаёт инструктор', 'soft'); return; }
+  if (quests?.lessonActive) { hud.toast(t('toast.assistLesson'), 'soft'); return; }
   setAssist(!assistOn);
 });
 btnAssist.addEventListener('click', () => input.trigger('assist'));
@@ -378,9 +378,9 @@ optional('collapse', t('feat.collapse'), () => {
     bar.append(hudMain);
     document.getElementById('hud').prepend(bar);
   } else {
-    makeCollapsible(hudControls, { key: 'controls', title: 'Органы управления' });
+    makeCollapsible(hudControls, { key: 'controls', title: t('hud.controlsTitle') });
   }
-  makeCollapsible(hudMain, { key: 'main', title: 'Приборы' });
+  makeCollapsible(hudMain, { key: 'main', title: t('hud.mainTitle') });
 });
 
 // --- обучающие квесты: курс «Школа шкипера» и миссии (src/tutorial/*, карточка и меню — src/ui/quest-ui.js) ---
@@ -400,7 +400,7 @@ async function leave(url, text) {
 function goLesson(id) {
   const quest = LESSONS.find((q) => q.id === id);
   if (!LESSON) try { sessionStorage.setItem(RETURN_KEY, withParams({ quest: null })); } catch { /* хранилище недоступно */ }
-  leave(withParams({ map: quest.setup.world.map, quest: id, pos: null }), quest.ru.title);
+  leave(withParams({ map: quest.setup.world.map, quest: id, pos: null }), pick(quest).title);
 }
 // из урока во фриплей; menu — открыть там меню курса, quest — проложить курс к миссии
 function goBack({ menu = false, quest = null } = {}) {
@@ -410,7 +410,7 @@ function goBack({ menu = false, quest = null } = {}) {
     sessionStorage.removeItem(RETURN_KEY);
     if (menu) sessionStorage.setItem(MENU_KEY, '1');
   } catch { /* хранилище недоступно */ }
-  leave(withParams({ quest }, url ?? withParams({ map: null })), 'Возвращаемся');
+  leave(withParams({ quest }, url ?? withParams({ map: null })), t('load.returning'));
 }
 const obsById = new Map(buoyDefs.map((d) => [d.obs.id, d.obs]));
 const questMark = (id) => questMarks.get(id);
@@ -458,7 +458,7 @@ const quests = optional('quests', t('feat.quests'), () => {
       start: (id) => q.start(id),
       route: (id) => {
         if (LESSON) { goBack({ quest: id }); return; }
-        q.abort(); runner.select(id); hud.toast(`Курс проложен: ${runner.quest.ru.title}`);
+        q.abort(); runner.select(id); hud.toast(t('toast.routed', { title: pick(runner.quest).title }));
       },
       begin: () => { ui.preloadBriefs(runner.quest); runner.start(runner.quest.id, boat); progress.started(runner.quest.id); },
       abort: () => q.abort(),
@@ -497,8 +497,8 @@ const quests = optional('quests', t('feat.quests'), () => {
       runner.start(id, boat);
       progress.started(id);
       // с брифингом на старте — тост после него: под паузой он бы истёк
-      introToast = quest.dialogs?.some((d) => d.on === 'start') ? quest.ru.intro : null;
-      if (!introToast) hud.toast(quest.ru.intro, 'info', 6000);
+      introToast = quest.dialogs?.some((d) => d.on === 'start') ? pick(quest).intro : null;
+      if (!introToast) hud.toast(pick(quest).intro, 'info', 6000);
     },
     // выход из урока — во фриплей; миссия просто сбрасывается
     abort() {
@@ -538,10 +538,10 @@ const quests = optional('quests', t('feat.quests'), () => {
           if (st.telegraph) applyTelegraph(st.telegraph);
           if (st.wind) wind.setTarget(st.wind, e.retry ? 0 : st.wind.ramp ?? 0);
           applyCompass(st.compass);
-          if (e.step > 0 && !e.retry) hud.toast('Готово! ' + st.ru.task, 'info', 3000);
-        } else if (e.type === 'stuck') hud.toast(quest.steps[e.step].stuck.ru.say, 'info', 6000);
-        else if (e.type === 'ready') hud.toast('Вы в зоне старта — нажмите «Начать»', 'info', 3500);
-        else if (e.type === 'penalty') hud.toast(`Задели знак: штраф ${10} с`, 'soft');
+          if (e.step > 0 && !e.retry) hud.toast(t('toast.stepDone', { task: pick(st).task }), 'info', 3000);
+        } else if (e.type === 'stuck') hud.toast(pick(quest.steps[e.step].stuck).say, 'info', 6000);
+        else if (e.type === 'ready') hud.toast(t('toast.ready'), 'info', 3500);
+        else if (e.type === 'penalty') hud.toast(t('toast.penalty', { n: 10 }), 'soft');
         else if (e.type === 'fail') { document.body.classList.add('quest-failed'); ui.showFail(quest); }
         else if (e.type === 'done') {
           let record = progress.record(quest.id, e.total);
@@ -553,8 +553,8 @@ const quests = optional('quests', t('feat.quests'), () => {
       // старт по отсчёту: тосты на сигнал и фальстарт
       const tg = runner.state === 'active' ? runner.target(boat, questMark) : null;
       if (tg && tg.countdown !== undefined) {
-        if (countdown > 0 && tg.countdown === 0) hud.toast('Старт!', 'info', 2500);
-        if (tg.early && !early) hud.toast('Фальстарт: вернитесь за линию и стартуйте снова', 'soft', 4000);
+        if (countdown > 0 && tg.countdown === 0) hud.toast(t('toast.start'), 'info', 2500);
+        if (tg.early && !early) hud.toast(t('toast.falseStart'), 'soft', 4000);
         countdown = tg.countdown; early = tg.early;
       }
     },
@@ -577,7 +577,7 @@ if (boatCompass) {
     btn.setAttribute('aria-pressed', String(v));
     if (!save) return;
     try { localStorage.setItem(COMPASS_KEY, v ? '1' : '0'); } catch { /* хранилище недоступно */ }
-    hud.toast(v ? 'Компас вокруг лодки включён' : 'Компас вокруг лодки выключен');
+    hud.toast(t(v ? 'toast.compassOn' : 'toast.compassOff'));
   };
   let on = true;
   try { on = localStorage.getItem(COMPASS_KEY) !== '0'; } catch { /* хранилище недоступно */ }
@@ -633,9 +633,9 @@ window.addEventListener('pagehide', saveNow);
 const saveStatus = document.getElementById('save-status');
 const syncSaveStatus = () => {
   if (!saveStatus) return;
-  saveStatus.textContent = !store ? 'Хранилище браузера недоступно — прогресс не сохраняется'
-    : !useSave ? 'Отладочный старт — прогресс не сохраняется'
-      : savedAt ? `Автосохранение: ${new Date(savedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}` : 'Автосохранение включено';
+  saveStatus.textContent = !store ? t('save.noStorage')
+    : !useSave ? t('save.debugStart')
+      : savedAt ? t('save.autoAt', { time: new Date(savedAt).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }) : t('save.autoOn');
 };
 const saveFile = document.getElementById('save-file');
 document.getElementById('btn-save-download')?.addEventListener('click', () => {
@@ -648,16 +648,16 @@ document.getElementById('btn-save-download')?.addEventListener('click', () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  hud.toast('Сохранение скачано');
+  hud.toast(t('save.downloaded'));
 });
 document.getElementById('btn-save-load')?.addEventListener('click', () => saveFile.click());
 saveFile?.addEventListener('change', async () => {
   const file = saveFile.files[0];
   saveFile.value = '';
   if (!file) return;
-  if (!store) { hud.toast('Хранилище браузера недоступно', ''); return; }
+  if (!store) { hud.toast(t('save.noStorageShort'), ''); return; }
   const res = importBundle(store, await file.text());
-  if (!res.ok) { hud.toast(res.error === 'storage' ? 'Не удалось записать сохранение' : 'Файл не похож на сохранение', ''); return; }
+  if (!res.ok) { hud.toast(t(res.error === 'storage' ? 'save.writeFailed' : 'save.badFile'), ''); return; }
   saveOn = false; // pagehide не должен затереть загруженное
   if (res.map && res.map !== MAP_ID) {
     // мир другой карты: открыть её (без отладочных параметров)
@@ -665,7 +665,7 @@ saveFile?.addEventListener('change', async () => {
   } else location.reload();
 });
 document.getElementById('btn-save-clear')?.addEventListener('click', () => {
-  if (!confirm('Удалить прогресс? Лодка вернётся на старт, пройденные уроки и миссии сбросятся.')) return;
+  if (!confirm(t('save.clearConfirm'))) return;
   saveOn = false;
   clearProgress(store);
   location.reload();
@@ -764,7 +764,7 @@ function step(now) {
     const k = boat.contact;
     if (k.count !== contactSeen) {
       contactSeen = k.count;
-      if (k.speed > 0.3) hud.toast(k.kind === 'pier' ? 'Удар о причал' : k.kind === 'mark' ? 'Задели знак' : 'Удар о буй', k.kind === 'mark' ? 'soft' : '');
+      if (k.speed > 0.3) hud.toast(t(k.kind === 'pier' ? 'toast.hitPier' : k.kind === 'mark' ? 'toast.hitMark' : 'toast.hitBuoy'), k.kind === 'mark' ? 'soft' : '');
     }
   }
   boatMesh.update(boat, simTime);

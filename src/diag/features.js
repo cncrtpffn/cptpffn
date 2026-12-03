@@ -89,8 +89,8 @@ export function guardFrame(fn) {
     frameErrors++;
     const now = performance.now();
     if (now - frameErrorAt < 1000) return;
-    if (frameErrorAt === -Infinity) diag.fail('кадр', e);
-    else diag.error('кадр', `${e?.message ?? e} (ошибок в кадре всего: ${frameErrors})`);
+    if (frameErrorAt === -Infinity) diag.fail('frame', e);
+    else diag.error('frame', `${e?.message ?? e} (ошибок в кадре всего: ${frameErrors})`);
     frameErrorAt = now;
   }
 }
@@ -154,12 +154,12 @@ export function processShaderErrors(renderer, scene) {
     return { text, byFeature };
   });
   for (const { text, byFeature } of found) {
-    if (!byFeature.size) { diag.fail('шейдер', text); continue; }
+    if (!byFeature.size) { diag.fail('shader', text); continue; }
     for (const [id, objects] of byFeature) {
       if (id) { disableFeature(id, text, objects); continue; }
       // ничья программа: прячем сами объекты
       for (const o of objects) o.visible = false;
-      diag.fail(`шейдер (${objects.length} объект.)`, text);
+      diag.fail('shader', `${objects.length} объект.: ${text}`);
     }
   }
 }

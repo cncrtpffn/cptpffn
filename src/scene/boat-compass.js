@@ -83,20 +83,13 @@ function offset(pts, d) {
 }
 
 // --- слои-подсказки для уроков: включаются по отдельности (меню по долгому нажатию на кнопку компаса) ---
-export const COMPASS_LAYERS = {
-  sharp: 'Острота курса',
-  points: 'Курсы к ветру',
-  tack: 'Галс (борт к ветру)',
-  turn: 'Привестись / увалиться',
-  name: 'Название курса',
-  drift: 'Снос (куда идёт лодка)',
-};
+export const COMPASS_LAYERS = Object.fromEntries(['sharp', 'points', 'tack', 'turn', 'name', 'drift'].map((k) => [k, t(`layer.${k}`)]));
 const FONT = 'Nunito, system-ui, sans-serif';
 const INK = 'rgba(255,250,240,0.95)', OUTLINE = 'rgba(44,52,64,0.6)';
 const SHARP_COLORS = { dead: 'rgba(233,85,59,0.5)', close: 'rgba(59,178,115,0.4)', free: 'rgba(150,110,220,0.4)' };
 // по курсам: мёртвый, бейдевинд, галфвинд, бакштаг, фордевинд (границы — POINTS)
 const POINT_COLORS = ['rgba(233,85,59,0.5)', 'rgba(59,178,115,0.42)', 'rgba(255,201,60,0.42)', 'rgba(150,110,220,0.42)', 'rgba(70,120,220,0.45)'];
-const POINT_LABELS = ['', 'бейдевинд', 'галфвинд', 'бакштаг', 'фордевинд'];
+const POINT_LABELS = ['', 'close', 'beam', 'broad', 'run']; // подписи на воде — 'compass.point.<id>'
 const STARBOARD = 'rgba(59,178,115,0.75)', PORT = 'rgba(233,85,59,0.75)'; // как ходовые огни: правый зелёный, левый красный
 const R_IN = 24, R_OUT = 56; // полоса секторов: от лодки до внешнего края картушки, ед. розы (риски поверх)
 
@@ -164,10 +157,10 @@ const drawSharp = (g) => {
   for (const s of [1, -1]) {
     sector(g, R_IN, R_OUT, Math.min(s * dead, s * 90), Math.max(s * dead, s * 90), SHARP_COLORS.close);
     sector(g, R_IN, R_OUT, Math.min(s * 90, s * 180), Math.max(s * 90, s * 180), SHARP_COLORS.free);
-    arcText(g, 'острые', 35, s * 56, 5);
-    arcText(g, 'полные', 35, s * 135, 5);
+    arcText(g, t('compass.sharp'), 35, s * 56, 5);
+    arcText(g, t('compass.free'), 35, s * 135, 5);
   }
-  arcText(g, 'мёртвый угол', 35, 0, 3.6);
+  arcText(g, t('compass.dead'), 35, 0, 3.6);
 };
 // курсы по POINTS; фордевинд — общий сектор через корму
 const drawPoints = (g) => {
@@ -177,12 +170,12 @@ const drawPoints = (g) => {
     const a1 = Math.min(max, 180);
     for (const s of [1, -1]) {
       sector(g, R_IN, R_OUT, Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), POINT_COLORS[i]);
-      if (i > 0 && i < 4) radialText(g, POINT_LABELS[i], rm, s * (a0 + a1) / 2, 4.2);
+      if (i > 0 && i < 4) radialText(g, t(`compass.point.${POINT_LABELS[i]}`), rm, s * (a0 + a1) / 2, 4.2);
     }
     a0 = max;
   });
-  arcText(g, 'мёртвый угол', rm, 0, 3.6);
-  arcText(g, 'фордевинд', rm, 180, 4.2);
+  arcText(g, t('compass.dead'), rm, 0, 3.6);
+  arcText(g, t('compass.point.run'), rm, 180, 4.2);
 };
 // галс: половина круга, где нос лодки при ветре справа (twa > 0) — правый галс. Нос с курсом h, ветер с windFrom = h + twa,
 // значит при twa > 0 нос левее линии ветра (−x на слое, верх которого — ветер)
@@ -191,16 +184,16 @@ const drawTack = (g) => {
   sector(g, TACK_R0, TACK_R1, -180, 0, STARBOARD);
   sector(g, TACK_R0, TACK_R1, 0, 180, PORT);
   const rm = (TACK_R0 + TACK_R1) / 2;
-  for (const a of [-55, -125]) arcText(g, 'правый галс', rm, a, 4.2);
-  for (const a of [55, 125]) arcText(g, 'левый галс', rm, a, 4.2);
+  for (const a of [-55, -125]) arcText(g, t('compass.tackStbd'), rm, a, 4.2);
+  for (const a of [55, 125]) arcText(g, t('compass.tackPort'), rm, a, 4.2);
 };
 // привестись / увалиться у носа; верх — нос, side = +1: ветер справа (twa > 0) — приводиться по часовой
 const TURN_R = 68;
 const drawTurn = (side) => (g) => {
   arcArrow(g, TURN_R, side * 4, side * 40, '#ffb347', 2.2);
   arcArrow(g, TURN_R, -side * 4, -side * 40, '#ffffff', 2.2);
-  arcText(g, 'привестись', TURN_R + 6, side * 22, 4.6);
-  arcText(g, 'увалиться', TURN_R + 6, -side * 22, 4.6);
+  arcText(g, t('compass.luff'), TURN_R + 6, side * 22, 4.6);
+  arcText(g, t('compass.bear'), TURN_R + 6, -side * 22, 4.6);
 };
 
 export function createBoatCompass(scene) {

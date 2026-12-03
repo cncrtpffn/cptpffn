@@ -8,6 +8,7 @@ import RU from './ru.js';
 
 export const LANGS = ['ru', 'en', 'pt'];
 export const READY = ['ru']; // языки с готовым словарём ru.js / en.js / pt.js
+export const MANUAL_READY = ['ru']; // учебник: manual.html — ru, перевод — manual.<lang>.html
 export const LANG_KEY = 'catboat.lang'; // localStorage: выбранный язык; нет записи — как в браузере
 export const DEFAULT_LANG = 'ru'; // запасной словарь: всё, чего нет в переводе, берётся отсюда
 
@@ -67,6 +68,12 @@ export function num(x, digits = 0) {
   if (!NF.has(digits)) NF.set(digits, new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }));
   return NF.get(digits).format(x);
 }
+
+// учебник на языке игры (если переведён, иначе русский); anchor — '#g-gybe' и т. п.; путь от корня сайта
+export const manualUrl = (anchor = '') => (LANG !== DEFAULT_LANG && MANUAL_READY.includes(LANG) ? `manual.${LANG}.html` : 'manual.html') + anchor;
+
+// расстояние: до километра — метры с шагом 5, дальше — км с десятыми
+export const dist = (m) => (m < 1000 ? t('units.m', { n: Math.round(m / 5) * 5 }) : t('units.km', { n: num(m / 1000, 1) }));
 
 const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s);
 

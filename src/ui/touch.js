@@ -4,6 +4,7 @@
 // положения руля и шкота (как бары органов управления на десктопе).
 
 import { ICONS } from './icons.js';
+import { t } from '../i18n/index.js';
 import { readParams } from '../params.js';
 
 const DEADZONE = 0.08;
@@ -76,14 +77,14 @@ export function createTouchControls(input) {
   ui.innerHTML = `
     <div class="t-left">
       <div class="t-panel t-btns">
-        <div class="t-sec" id="t-sec-board" style="--n:2"><span class="t-ico" role="img" aria-label="Шверт" title="Шверт">${ICONS.board}</span><div class="t-row"><button data-board="-1">▲</button><button data-board="1">▼</button></div></div>
-        <div class="t-sec" id="t-sec-reef" style="--n:2"><span class="t-ico" role="img" aria-label="Рифы" title="Рифы">${ICONS.reef}</span><div class="t-row"><button data-reef="1">+</button><button data-reef="-1">−</button></div></div>
-        <div class="t-sec" id="t-sec-crew" style="--n:3"><span class="t-ico" role="img" aria-label="Экипаж" title="Экипаж">${ICONS.crew}</span><div class="t-row"><button data-crew="left" aria-label="на шаг к левому борту">◀</button><button data-crew="swap" aria-label="на другой борт">⇄</button><button data-crew="right" aria-label="на шаг к правому борту">▶</button></div></div>
+        <div class="t-sec" id="t-sec-board" style="--n:2"><span class="t-ico" role="img" aria-label="${t('hud.board')}" title="${t('hud.board')}">${ICONS.board}</span><div class="t-row"><button data-board="-1">▲</button><button data-board="1">▼</button></div></div>
+        <div class="t-sec" id="t-sec-reef" style="--n:2"><span class="t-ico" role="img" aria-label="${t('hud.reefs')}" title="${t('hud.reefs')}">${ICONS.reef}</span><div class="t-row"><button data-reef="1">+</button><button data-reef="-1">−</button></div></div>
+        <div class="t-sec" id="t-sec-crew" style="--n:3"><span class="t-ico" role="img" aria-label="${t('hud.crew')}" title="${t('hud.crew')}">${ICONS.crew}</span><div class="t-row"><button data-crew="left" aria-label="${t('touch.crewLeft')}">◀</button><button data-crew="swap" aria-label="${t('touch.crewSwap')}">⇄</button><button data-crew="right" aria-label="${t('touch.crewRight')}">▶</button></div></div>
       </div>
-      <div class="t-slider h" id="t-rudder"><div class="t-track"><div class="t-ind centered"><div class="t-fill"></div><div class="t-mid"></div></div><div class="t-knob"></div></div><span class="t-label">руль</span><span class="t-hint a">лево</span><span class="t-hint b">право</span></div>
+      <div class="t-slider h" id="t-rudder"><div class="t-track"><div class="t-ind centered"><div class="t-fill"></div><div class="t-mid"></div></div><div class="t-knob"></div></div><span class="t-label">${t('touch.rudder')}</span><span class="t-hint a">${t('touch.left')}</span><span class="t-hint b">${t('touch.right')}</span></div>
     </div>
     <div class="t-right">
-      <div class="t-slider v" id="t-sheet"><div class="t-track"><div class="t-ind"><div class="t-fill"></div></div><div class="t-optrail"><div class="t-opt"></div></div><div class="t-knob"></div></div><span class="t-label">шкот</span><span class="t-hint a">выбрать</span><span class="t-hint b">травить</span></div>
+      <div class="t-slider v" id="t-sheet"><div class="t-track"><div class="t-ind"><div class="t-fill"></div></div><div class="t-optrail"><div class="t-opt"></div></div><div class="t-knob"></div></div><span class="t-label">${t('touch.sheet')}</span><span class="t-hint a">${t('touch.trim')}</span><span class="t-hint b">${t('touch.ease')}</span></div>
     </div>`;
   document.body.appendChild(ui);
   ui.querySelectorAll('.t-btns button').forEach((b) => b.classList.add('ui-btn'));
@@ -112,9 +113,9 @@ export function createTouchControls(input) {
     const tg = !!assist?.channels.sheet;
     if (tg !== lastAssist) {
       lastAssist = tg;
-      sheetLabel.textContent = tg ? 'ход' : 'шкот';
-      sheetUp.textContent = tg ? 'быстрее' : 'выбрать';
-      sheetDown.textContent = tg ? 'тише' : 'травить';
+      sheetLabel.textContent = t(tg ? 'touch.telegraph' : 'touch.sheet');
+      sheetUp.textContent = t(tg ? 'touch.faster' : 'touch.trim');
+      sheetDown.textContent = t(tg ? 'touch.slower' : 'touch.ease');
     }
     const frozen = tg && (assist.tgMin === assist.tgMax || (assist.locked && assist.telegraph >= assist.tgMax));
     sheetSlider.lock(frozen);

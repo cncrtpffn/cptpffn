@@ -1,5 +1,6 @@
 import { COMPASS_LAYERS } from '../scene/boat-compass.js';
 import { isTouchDevice } from './touch.js';
+import { t } from '../i18n/index.js';
 
 // Настройки компаса вокруг лодки: галки слоёв-подсказок. Открывается долгим нажатием (или правым кликом)
 // на кнопке компаса; короткий клик кнопку по-прежнему просто переключает (onClick).
@@ -11,7 +12,7 @@ export function createCompassMenu(btn, { layers, onChange, onClick }) {
   const menu = document.createElement('div');
   menu.id = 'compass-menu';
   menu.className = 'panel hidden';
-  menu.innerHTML = '<b class="cm-title">Подсказки компаса</b>' + Object.entries(COMPASS_LAYERS)
+  menu.innerHTML = `<b class="cm-title">${t('layer.title')}</b>` + Object.entries(COMPASS_LAYERS)
     .map(([k, name]) => `<label><input type="checkbox" data-layer="${k}"> ${name}</label>`).join('');
   const backdrop = document.createElement('div');
   backdrop.id = 'compass-backdrop';

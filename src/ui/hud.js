@@ -1,16 +1,10 @@
 import { DEG, beaufort } from '../config.js';
-import { t, plural } from '../i18n/index.js';
+import { t, plural, dist } from '../i18n/index.js';
 import { POINTS, pointOfSail } from '../physics/trim.js';
 
 const $ = (id) => document.getElementById(id);
-const STATUS = {
-  luff: ['Парус полощет — выберите шкот', 'luff'],
-  ok: ['Парус тянет', 'ok'],
-  stall: ['Шкот перебран — потравите', 'stall'],
-  run: ['Полный курс — тяга от сопротивления', 'ok'],
-  gybe: ['Поворот фордевинд — гик идёт!', 'gybe'],
-  down: ['Парус спущен', 'down'],
-};
+// статус паруса: [ключ словаря 'sail.<статус>', класс плашки]
+const STATUS = { luff: 'luff', ok: 'ok', stall: 'stall', run: 'ok', gybe: 'gybe', down: 'down' };
 // HUD обновляется каждый кадр, а меняется редко: пишем в DOM только новое значение —
 // каждая запись в textContent/style/атрибут заставляет браузер пересчитать стили и вёрстку
 const last = new WeakMap();
@@ -45,8 +39,8 @@ const ROSE_K = 6.5;
 const deg = (rad) => (Math.round(rad / DEG * 2) / 2).toFixed(1); // до 0.5°, чтобы атрибут не менялся каждый кадр // ед. viewBox розы на метр, как в разметке #rose
 
 // статус паруса при ассистенте: полощет он нарочно — так сброшен ход
-const ASSIST_STATUS = [['Стоп: шкот потравлен', 'down'], ['Средний ход', 'ok']];
-const CAMERA_NAMES = { orbit: 'орбита', chase: 'за кормой', top: 'сверху', deck: 'с палубы' };
+const ASSIST_STATUS = [['assist.stop', 'down'], ['assist.half', 'ok']];
+const CAMERA_MODES = ['orbit', 'chase', 'top', 'deck']; // подписи — 'camera.<режим>'
 
 export class Hud {
   constructor() {
@@ -157,8 +151,7 @@ export class Hud {
     const rot = `rotate(${deg(target.bearing - boat.psi)})`;
     attr(e.roseTarget, 'transform', rot);
     attr(e.miniTarget, 'transform', rot);
-    const d = target.dist;
-    set(e.target, 'textContent', d < 1000 ? `${Math.round(d / 5) * 5} м` : `${(d / 1000).toFixed(1)} км`);
+    set(e.target, 'textContent', dist(target.dist));
   }
 
   // assist — ассистент, когда включён (иначе null); advice — советчик src/physics/trim.js (отметки и подсказки);
@@ -173,11 +166,11 @@ export class Hud {
     set(e.speed, 'textContent', (boat.u * 1.944).toFixed(1));
     set(e.heading, 'textContent', String(Math.round(headingDeg) % 360).padStart(3, '0') + '°');
     set(e.tws, 'textContent', aw.tws.toFixed(1));
-    set(e.twa, 'textContent', Math.round(Math.abs(aw.twa) / DEG) + '°' + (aw.twa > 0 ? ' пр' : ' лв'));
+    set(e.twa, 'textContent', Math.round(Math.abs(aw.twa) / DEG) + '°' + ' ' + t(aw.twa > 0 ? 'hud.stbd' : 'hud.port'));
     set(e.aws, 'textContent', aw.aws.toFixed(1));
-    set(e.awa, 'textContent', Math.round(Math.abs(aw.awa) / DEG) + '°' + (aw.awa > 0 ? ' пр' : ' лв'));
+    set(e.awa, 'textContent', Math.round(Math.abs(aw.awa) / DEG) + '°' + ' ' + t(aw.awa > 0 ? 'hud.stbd' : 'hud.port'));
     const heel = boat.phi / DEG;
-    set(e.heel, 'textContent', Math.abs(heel).toFixed(0) + '° ' + (heel > 0.5 ? 'пр' : heel < -0.5 ? 'лв' : ''));
+    set(e.heel, 'textContent', Math.abs(heel).toFixed(0) + '° ' + (heel > 0.5 ? t('hud.stbd') : heel < -0.5 ? t('hud.port') : ''));
     set(e.leeway, 'textContent', (boat.u > 0.3 ? Math.abs(boat.leeway / DEG).toFixed(1) : '—') + '°');
     const bf = beaufort(wind.baseSpeed);
     set(e.beaufort, 'textContent', `${plural(bf, 'hud.beaufort')} — ${t(`beaufort.${bf}`)}` + (wind.gusts ? ` · ${t('hud.gust', { pct: Math.round(wind.gustFactor * 100) })}` : ''));
@@ -189,9 +182,9 @@ export class Hud {
     const sail = boat.sail;
     const sheetFrac = (sail.sheet - boat.cfg.sheetMin) / (boat.cfg.sheetMax - boat.cfg.sheetMin);
     css(e.sheet, 'width', `${(1 - sheetFrac) * 100}%`);
-    set(e.lblSheet, 'textContent', `гик ${Math.round(sail.sheet / DEG)}°`);
+    set(e.lblSheet, 'textContent', t('hud.boom', { deg: Math.round(sail.sheet / DEG) }));
     css(e.board, 'width', `${boat.board * 100}%`);
-    set(e.lblBoard, 'textContent', boat.board > 0.95 ? 'опущен' : boat.board < 0.05 ? 'поднят' : `${Math.round(boat.board * 100)}%`);
+    set(e.lblBoard, 'textContent', boat.board > 0.95 ? t('hud.boardDown') : boat.board < 0.05 ? t('hud.boardUp') : `${Math.round(boat.board * 100)}%`);
     css(e.crew, 'left', `${50 + (boat.crewY / boat.cfg.crewMaxY) * 45}%`);
     const rl = sail.reefTarget;
     e.reefs.forEach((c, i) => c.classList.toggle('on', i === rl));
@@ -203,16 +196,16 @@ export class Hud {
     const twaDeg = Math.abs(aw.twa) / DEG;
     this._pos = pointOfSail(twaDeg, this._pos ?? -1);
     set(e.pos, 'textContent', t(`point.${POINTS[this._pos][1]}`));
-    set(e.posTack, 'textContent', this._pos ? (aw.twa > 0 ? ' · правый галс' : ' · левый галс') : '');
+    set(e.posTack, 'textContent', this._pos ? ' · ' + t(aw.twa > 0 ? 'hud.tackStbd' : 'hud.tackPort') : '');
     set(e.posDeg, 'textContent', Math.round(twaDeg) + '°');
-    let st = STATUS[sail.status] || STATUS.ok;
+    let st = [`sail.${sail.status in STATUS ? sail.status : 'ok'}`, STATUS[sail.status] || STATUS.ok];
     if (assist?.channels.sheet) {
       const tg = assist.telegraph;
       e.telegraph.forEach((c, i) => { c.classList.toggle('on', i === tg); c.classList.toggle('off', i < assist.tgMin || i > assist.tgMax); });
-      if (assist.hint) st = [t(assist.hint), 'luff'];
+      if (assist.hint) st = [assist.hint, 'luff'];
       else if (tg < 2 && (sail.status === 'luff' || sail.status === 'ok')) st = ASSIST_STATUS[tg];
     }
-    set(e.status, 'textContent', st[0]);
+    set(e.status, 'textContent', t(st[0]));
     set(e.statusBox, 'className', 'ctl status ' + st[1]);
 
     // предупреждения
@@ -220,28 +213,26 @@ export class Hud {
     const now = performance.now();
     if (boat.aground) {
       this._agroundUntil = now + 3000;
-      this._agroundMsg = boat.boardAground ? 'Шверт задевает дно — поднимите шверт' : 'Мель! Отойдите от берега';
+      this._agroundMsg = boat.boardAground ? 'warn.boardAground' : 'warn.aground';
       this._agroundHull = !boat.boardAground;
     }
     const agr = now < this._agroundUntil;
-    if (agr) w.push([this._agroundMsg, '']);
+    if (agr) w.push([t(this._agroundMsg), '']);
     // только шверт — поднять его может и сам игрок
     e.rescue.classList.toggle('hidden', !agr || !this._agroundHull || boat.capsized);
     if (this._toast && now < this._toast[2]) w.push(this._toast);
-    if (boat.gybeFlash > 0) w.push(['Фордевинд! Гик перелетел', '']);
-    if (!boat.capsized && Math.abs(heel) > 45) w.push(['Крен критический — травите шкот', '']);
-    else if (!boat.capsized && Math.abs(heel) > 32) w.push(['Сильный крен', 'soft']);
-    if (boat.water > 0.08 && !boat.capsized) w.push([`Вода в кокпите: ${Math.round(boat.water * 100)}%`, 'info']);
+    if (boat.gybeFlash > 0) w.push([t('warn.gybe'), '']);
+    if (!boat.capsized && Math.abs(heel) > 45) w.push([t('warn.heelCritical'), '']);
+    else if (!boat.capsized && Math.abs(heel) > 32) w.push([t('warn.heel'), 'soft']);
+    if (boat.water > 0.08 && !boat.capsized) w.push([t('warn.water', { pct: Math.round(boat.water * 100) }), 'info']);
     const furlGoal = sail.reefTarget > 2 ? 1 : 0;
-    if (sail.furl !== furlGoal) w.push([furlGoal ? 'Спускаем парус…' : 'Поднимаем парус…', 'info']);
-    else if (sail.reefLevel !== Math.min(2, sail.reefTarget)) w.push([sail.reefTarget > sail.reefLevel ? 'Берём риф…' : 'Отдаём риф…', 'info']);
-    set(e.warnings, 'innerHTML', w.map(([t, c]) => `<div class="w ${c}">${t}</div>`).join(''));
+    if (sail.furl !== furlGoal) w.push([t(furlGoal ? 'warn.furl' : 'warn.unfurl'), 'info']);
+    else if (sail.reefLevel !== Math.min(2, sail.reefTarget)) w.push([t(sail.reefTarget > sail.reefLevel ? 'warn.reef' : 'warn.unreef'), 'info']);
+    set(e.warnings, 'innerHTML', w.map(([text, c]) => `<div class="w ${c}">${text}</div>`).join(''));
     e.capsize.classList.toggle('hidden', !boat.capsized);
     if (boat.capsized) {
-      e.capsizeText.textContent = sail.reefLevel < 2
-        ? 'Слишком много парусов для такого ветра. Возьмите рифы, травите шкот в порывах и откренивайте.'
-        : 'Даже с рифами надо травить шкот в порывах и держать экипаж на наветренном борту.';
+      e.capsizeText.textContent = t(sail.reefLevel < 2 ? 'capsize.tooMuchSail' : 'capsize.reefed');
     }
-    set(e.camera, 'textContent', CAMERA_NAMES[cameraMode] || cameraMode);
+    set(e.camera, 'textContent', CAMERA_MODES.includes(cameraMode) ? t(`camera.${cameraMode}`) : cameraMode);
   }
 }

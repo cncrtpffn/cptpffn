@@ -10,7 +10,32 @@
   const info = []; // шапка лога: [ключ, значение]
   const failed = []; // имена отключённых фич для тоста
   // метки ошибок, которые не про отключённую фичу: в тосте не перечисляются
-  const NOT_FEATURES = ['ошибка', 'запуск', 'кадр'];
+  const NOT_FEATURES = ['error', 'startup', 'frame'];
+
+  // Тексты окна ошибок и тоста. Свой словарь, а не src/i18n: скрипт должен работать, даже когда модули
+  // не загрузились. Язык — тем же порядком, что detectLang в src/i18n/index.js (?lang → catboat.lang → браузер);
+  // языка нет в STRINGS — русский. Текст самого лога (для разработчика) не переводится.
+  const STRINGS = {
+    ru: {
+      logs: 'Логи', reload: 'Перезагрузить', failedTitle: 'Игра не запустилась', error: 'Произошла ошибка',
+      loadError: 'Ошибка при загрузке', disabled: 'отключено', copied: 'Скопировано в буфер обмена',
+      selectManually: 'Текст выделен — скопируйте его вручную', shareTitle: 'Лог Кэтбота', shareFailed: 'Не удалось поделиться',
+      share: 'Поделиться', logsHint: 'Если что-то сломалось — пришлите этот текст разработчику.', copy: 'Копировать',
+      download: 'Скачать .txt', close: 'Закрыть',
+      // метки ошибок не из фич (подписи фич приходят уже переведёнными из src/diag/features.js)
+      tags: { load: 'загрузка', error: 'ошибка', startup: 'запуск', frame: 'кадр', shader: 'шейдер', brief: 'брифинг' },
+    },
+  };
+  const LANG = (() => {
+    let stored = null;
+    try { stored = localStorage.getItem('catboat.lang'); } catch { /* хранилище недоступно */ }
+    const q = new URLSearchParams(location.search).get('lang');
+    const nav = (navigator.languages ?? []).map((l) => l.toLowerCase().split('-')[0]);
+    return [q, stored, ...nav].find((l) => l && STRINGS[l]) ?? 'ru';
+  })();
+  const pseudo = new URLSearchParams(location.search).get('lang') === 'pseudo';
+  const L = (k) => { const v = STRINGS[LANG][k] ?? STRINGS.ru[k]; return pseudo ? `[!! ${v} !!]` : v; };
+  const tag = (f) => STRINGS[LANG].tags?.[f] ?? STRINGS.ru.tags[f] ?? f;
   const handled = new WeakSet(); // ошибки, о которых уже сообщили: их повторный выброс не дублировать
   let started = false; // игра запустилась (main.js убрал «Загрузка…»)
   let fatal = null;
@@ -55,19 +80,19 @@
       const src = el.src || el.href || '(встроенный)';
       // у модуля браузер не говорит, какой из импортов упал: сам файл или, например, three с CDN
       const what = el.tagName === 'SCRIPT' ? `скрипт ${src} или один из его импортов (three с CDN?) — проверьте сеть` : `ресурс ${src}`;
-      report('загрузка', `не загрузился ${what}`, { fatal: el.tagName === 'SCRIPT' && !started });
+      report('load', `не загрузился ${what}`, { fatal: el.tagName === 'SCRIPT' && !started });
       return;
     }
     // картинка или медиа (иллюстрация брифинга и т. п.) — только в лог, игре не мешает
     if (el && el !== window && el.tagName && /^(IMG|VIDEO|AUDIO|SOURCE)$/.test(el.tagName)) {
-      logError('загрузка', `не загрузился ресурс ${el.currentSrc || el.src || '(без адреса)'}`);
+      logError('load', `не загрузился ресурс ${el.currentSrc || el.src || '(без адреса)'}`);
       return;
     }
     if (handled.has(e.error)) return; // уже показано через diag.fail (critical в features.js)
     const where = e.filename ? ` (${e.filename}:${e.lineno}:${e.colno})` : '';
-    report(started ? 'ошибка' : 'запуск', e.error ?? `${e.message}${where}`, { fatal: !started });
+    report(started ? 'error' : 'startup', e.error ?? `${e.message}${where}`, { fatal: !started });
   }, true);
-  window.addEventListener('unhandledrejection', (e) => handled.has(e.reason) || report(started ? 'ошибка' : 'запуск', e.reason, { fatal: !started }));
+  window.addEventListener('unhandledrejection', (e) => handled.has(e.reason) || report(started ? 'error' : 'startup', e.reason, { fatal: !started }));
 
   // ошибка в лог с меткой фичи, без тоста; в консоль — исходным console.error (со ссылками на исходник)
   function logError(feature, err) {
@@ -136,14 +161,14 @@
       toast = el('div', { id: 'diag-toast', role: 'alert' });
       toast.append(
         el('span', { className: 'diag-toast-text' }),
-        btn('Логи', () => open()),
+        btn(L('logs'), () => open()),
         btn('✕', () => { toast.remove(); toast = null; }, 'diag-toast-close'),
       );
       document.body.append(toast);
     }
-    const what = failed.filter((f) => !NOT_FEATURES.includes(f));
-    const title = started ? 'Произошла ошибка' : 'Ошибка при загрузке';
-    toast.firstChild.textContent = what.length ? `${title}: отключено — ${what.join(', ')}` : title;
+    const what = failed.filter((f) => !NOT_FEATURES.includes(f)).map(tag);
+    const title = L(started ? 'error' : 'loadError');
+    toast.firstChild.textContent = what.length ? `${title}: ${L('disabled')} — ${what.join(', ')}` : title;
   }
 
   // вместо «Загрузка…» — что сломалось и кнопки; игра не запустится
@@ -153,9 +178,9 @@
     if (!box) { box = el('div', { id: 'loading' }); document.body.append(box); }
     box.classList.add('diag-fatal');
     box.replaceChildren(el('div', { className: 'diag-fatal-card' },
-      el('h2', { textContent: 'Игра не запустилась' }),
-      el('p', { textContent: `${fatal.feature}: ${fatal.text}` }),
-      el('div', { className: 'diag-actions' }, btn('Логи', () => open()), btn('Перезагрузить', () => location.reload()))));
+      el('h2', { textContent: L('failedTitle') }),
+      el('p', { textContent: `${tag(fatal.feature)}: ${fatal.text}` }),
+      el('div', { className: 'diag-actions' }, btn(L('logs'), () => open()), btn(L('reload'), () => location.reload()))));
   }
 
   let dialog = null, area = null, status = null;
@@ -165,7 +190,7 @@
     const t = area.value;
     try {
       await navigator.clipboard.writeText(t);
-      setStatus('Скопировано в буфер обмена');
+      setStatus(L('copied'));
       return;
     } catch { /* нет Clipboard API (http, старый браузер) или запрещено — пробуем по-старому */ }
     area.readOnly = false; // на iOS readonly-поле не выделяется
@@ -174,17 +199,17 @@
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.readOnly = true;
-    setStatus(ok ? 'Скопировано в буфер обмена' : 'Текст выделен — скопируйте его вручную');
+    setStatus(L(ok ? 'copied' : 'selectManually'));
   }
 
   async function share() {
     const t = area.value;
     const file = new File([t], fileName(), { type: 'text/plain' });
     try {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Лог Кэтбота' });
-      else await navigator.share({ title: 'Лог Кэтбота', text: t });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: L('shareTitle') });
+      else await navigator.share({ title: L('shareTitle'), text: t });
     } catch (e) {
-      if (e?.name !== 'AbortError') setStatus(`Не удалось поделиться: ${e?.message ?? e}`);
+      if (e?.name !== 'AbortError') setStatus(`${L('shareFailed')}: ${e?.message ?? e}`);
     }
   }
 
@@ -200,14 +225,14 @@
   function build() {
     area = el('textarea', { className: 'diag-log', readOnly: true, spellcheck: false });
     status = el('span', { className: 'diag-status' });
-    const shareBtn = btn('Поделиться', share);
+    const shareBtn = btn(L('share'), share);
     if (!navigator.share) shareBtn.hidden = true;
     const card = el('div', { className: 'card diag-card' },
-      btn('✕', close, 'close'),
-      el('h2', { textContent: 'Логи' }),
-      el('p', { className: 'muted', textContent: 'Если что-то сломалось — пришлите этот текст разработчику.' }),
+      Object.assign(btn('✕', close, 'close'), { ariaLabel: L('close') }),
+      el('h2', { textContent: L('logs') }),
+      el('p', { className: 'muted', textContent: L('logsHint') }),
       area,
-      el('div', { className: 'diag-actions' }, status, btn('Копировать', copy), shareBtn, btn('Скачать .txt', download)));
+      el('div', { className: 'diag-actions' }, status, btn(L('copy'), copy), shareBtn, btn(L('download'), download)));
     dialog = el('div', { id: 'diag-dialog', className: 'overlay hidden' }, card);
     dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
     document.body.append(dialog);
