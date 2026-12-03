@@ -13,7 +13,7 @@
 // Полный формат — docs/quest-conditions.md.
 // Ветер уроков с востока (90°): акватория вытянута по x, лавировка идёт вдоль неё.
 // bot — подсказки боту прогона (src/debug/run-quests.mjs), игре не нужны.
-// dialogs — окна-брифинги на паузе: { on: 'start' | { step: N }, file } — вёрстка в src/tutorial/dialogs/<file>.
+// dialogs — окна-брифинги на паузе: { on: 'start' | { step: N }, file } — вёрстка в src/tutorial/dialogs/<язык>/<file> (картинки — общие, dialogs/img/).
 // Файл — чистые данные, без функций (JSON.stringify(QUESTS) — готовый JSON): check и penalty шагов — условия
 // { имя: [аргументы] }, их собирает build() из src/tutorial/conditions.js; справочник — docs/quest-conditions.md.
 

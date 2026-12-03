@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Кэтбот — как ходить под парусом</title>
-  <!-- Учебник для новичка. Проза живёт здесь; перевод — копия страницы (manual.en.html, manual.pt.html).
+  <!-- Учебник для новичка. Проза живёт здесь; перевод — копия страницы (manual.en.html, manual.pt.html) с <html lang>
+       своего языка и записью в MANUAL_READY (src/i18n/index.js); см. docs/i18n.md.
        Глоссарий строится из src/ui/glossary.js, термины в тексте — <a class="term" href="#g-<id>">.
        Цифры только из нашей физики: src/config.js и src/debug/run-polar.mjs. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -548,23 +549,24 @@ import { GLOSSARY } from './src/ui/glossary.js';
 import { applyIcons } from './src/ui/icons.js';
 
 const LANG = document.documentElement.lang;
+const tx = (g) => g?.[LANG] ?? g?.ru; // термин на языке страницы; нет перевода — русский
 const byId = new Map(GLOSSARY.map((g) => [g.id, g]));
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
 // глоссарий по алфавиту текущего языка
 const dl = document.getElementById('glossary-list');
-const items = GLOSSARY.filter((g) => g[LANG]).sort((a, b) => a[LANG].term.localeCompare(b[LANG].term, LANG));
+const items = GLOSSARY.filter(tx).sort((a, b) => tx(a).term.localeCompare(tx(b).term, LANG));
 for (const g of items) {
-  const t = g[LANG];
+  const t = tx(g);
   const dt = el('dt', '', t.term);
   dt.id = `g-${g.id}`;
   if (t.alt) dt.append(el('small', '', t.alt));
   const dd = el('dd', '', t.def);
-  const see = (g.see || []).filter((id) => byId.get(id)?.[LANG]);
+  const see = (g.see || []).filter((id) => tx(byId.get(id)));
   if (see.length) {
     const s = el('div', 'see', 'См.: ');
     see.forEach((id, i) => {
-      const a = el('a', '', byId.get(id)[LANG].term);
+      const a = el('a', '', tx(byId.get(id)).term);
       a.href = `#g-${id}`;
       s.append(i ? ', ' : '', a);
     });
@@ -576,8 +578,8 @@ for (const g of items) {
 // у каждой ссылки на термин должен быть термин
 for (const a of document.querySelectorAll('a[href^="#g-"]')) {
   const id = a.getAttribute('href').slice(3);
-  if (!byId.get(id)?.[LANG]) console.error(`manual: нет термина «${id}» в glossary.js`);
-  if (a.classList.contains('term') && !a.title && byId.get(id)?.[LANG]) a.title = byId.get(id)[LANG].def;
+  if (!tx(byId.get(id))) console.error(`manual: нет термина «${id}» в glossary.js`);
+  if (a.classList.contains('term') && !a.title && tx(byId.get(id))) a.title = tx(byId.get(id)).def;
 }
 
 // переход по термину в глоссарий: запоминаем место в тексте и показываем кнопку «← К тексту»

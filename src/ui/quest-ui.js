@@ -2,7 +2,7 @@
 // Логика квеста — src/tutorial/runner.js, связка с игрой — main.js (обработчики h).
 // Карточка обновляется каждый кадр — пишем в DOM только изменившееся (как в hud.js).
 import { makeCollapsible } from './collapse.js';
-import { t, pick, dist, manualUrl } from '../i18n/index.js';
+import { t, pick, dist, manualUrl, LANG, DEFAULT_LANG } from '../i18n/index.js';
 
 const $ = (id) => document.getElementById(id);
 const last = new WeakMap();
@@ -18,6 +18,7 @@ const css = (el, prop, v) => { if (changed(el, 'style.' + prop, v)) el.style[pro
 const show = (el, v) => { if (changed(el, 'hidden', v)) el.classList.toggle('hidden', !v); };
 
 export const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const DIALOG_LANG = LANG === 'pseudo' ? DEFAULT_LANG : LANG; // псевдоязык показывает русские брифинги
 const COMPASS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']; // румбы — словарь 'dir.<id>'
 const compass = (rad) => t(`dir.${COMPASS[Math.round(((rad / Math.PI * 180) % 360 + 360) % 360 / 45) % 8]}`);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -86,17 +87,21 @@ export function createQuestUi({ lessons, missions, progress, h }) {
   el.exit.addEventListener('click', () => h.abort());
   el.manual.addEventListener('click', (e) => e.stopPropagation());
 
-  // --- брифинги: HTML-фрагменты src/tutorial/dialogs/<file>; окно открывается сразу (пауза с момента триггера),
-  // текст подгружается и кэшируется; несколько диалогов подряд — очередью ---
-  const DIALOGS = new URL('../tutorial/dialogs/', import.meta.url);
+  // --- брифинги: HTML-фрагменты src/tutorial/dialogs/<язык>/<file> (нет перевода — русский); окно открывается сразу
+  // (пауза с момента триггера), текст подгружается и кэшируется; несколько диалогов подряд — очередью ---
+  const dialogsDir = (lang) => new URL(`../tutorial/dialogs/${lang}/`, import.meta.url);
+  const fetchText = (url) => fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`${r.status} ${url.pathname}`);
+    return r.text();
+  });
   const cache = new Map(); // file → Promise<{ html, base }>
   const loadDialog = (file) => {
     if (!cache.has(file)) {
-      const url = new URL(file, DIALOGS);
-      cache.set(file, fetch(url).then((r) => {
-        if (!r.ok) throw new Error(`${r.status} ${url.pathname}`);
-        return r.text();
-      }).then((html) => ({ html, base: url })).catch((e) => { cache.delete(file); throw e; }));
+      const url = new URL(file, dialogsDir(DIALOG_LANG));
+      const ru = new URL(file, dialogsDir(DEFAULT_LANG));
+      const load = DIALOG_LANG === DEFAULT_LANG ? fetchText(url).then((html) => ({ html, base: url }))
+        : fetchText(url).then((html) => ({ html, base: url }), () => fetchText(ru).then((html) => ({ html, base: ru })));
+      cache.set(file, load.catch((e) => { cache.delete(file); throw e; }));
     }
     return cache.get(file);
   };
@@ -117,6 +122,8 @@ export function createQuestUi({ lessons, missions, progress, h }) {
           if (v && !/^([a-z]+:|#|\/)/i.test(v)) n.setAttribute(a, new URL(v, base).href);
         }
       });
+      // ссылки на учебник — на учебник языка игры (в переводе брифинга можно оставить manual.html#…)
+      el.bBody.querySelectorAll('a[href*="manual.html"]').forEach((a) => { a.href = new URL(manualUrl(new URL(a.href).hash), document.baseURI).href; });
       el.bBody.querySelectorAll('a[href]:not([href^="#"])').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });
       // кнопки режимов (data-variant) заменяют «Продолжить»; закрыть окно иначе — режим по умолчанию (первый)
       el.bOk.classList.toggle('hidden', !!el.bBody.querySelector('[data-variant]'));

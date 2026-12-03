@@ -336,8 +336,8 @@ if (typeof read === 'function') {
   const html = read('manual.html');
   const bad = [...LESSONS, ...MISSIONS].flatMap((q) => q.steps.map((st) => st.manual).filter((m) => m && !html.includes(`id="${m.slice(1)}"`)));
   check(!bad.length, `ссылки на manual.html: ${bad.length ? 'нет разделов ' + bad.join(', ') : 'все разделы есть'}`);
-  // файлы брифингов (src/tutorial/dialogs/) на месте
-  const missing = [...LESSONS, ...MISSIONS].flatMap((q) => (q.dialogs ?? []).map((d) => d.file)).filter((f) => { try { return !read(`src/tutorial/dialogs/${f}`); } catch { return true; } });
+  // файлы брифингов (src/tutorial/dialogs/ru/ — основной язык) на месте
+  const missing = [...LESSONS, ...MISSIONS].flatMap((q) => (q.dialogs ?? []).map((d) => d.file)).filter((f) => { try { return !read(`src/tutorial/dialogs/ru/${f}`); } catch { return true; } });
   check(!missing.length, `файлы брифингов: ${missing.length ? 'нет ' + missing.join(', ') : 'все на месте'}`);
 }
 

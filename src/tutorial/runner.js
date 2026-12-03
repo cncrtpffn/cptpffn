@@ -1,5 +1,5 @@
 // Ход обучающего квеста: шаги, условия, время, штрафы. Без three и DOM: тестируется в jsc.
-// Квест (src/tutorial/quests.js): { id, kind: 'lesson'|'mission', ru: { title, intro }, setup?, zone?, steps, dialogs? }.
+// Квест (src/tutorial/quests.js): { id, kind: 'lesson'|'mission', ru: { title, intro } (и en/pt — перевод, src/i18n/index.js pick), setup?, zone?, steps, dialogs? }.
 // Квест: ru.outro — итог урока («Теперь вы умеете…») в карточке результата.
 // Шаг: { ru: { task, say, sayTouch? }, manual?, highlight?, assist?, telegraph?, compass?, wind?, stuck?, check: условие, penalty?: условие }.
 // sayTouch — подсказка для тача вместо say; telegraph / compass — ход и слои компаса шага (как в setup, применяет main.js);
@@ -10,7 +10,7 @@
 // check и penalty — данные ({ reach: ['sk-s', 10] }, docs/quest-conditions.md): на каждом старте шага
 // условия заново собирает build() из src/tutorial/conditions.js.
 // Диалог: { on, file } — on: 'start' (старт квеста) | { step: N } (начался шаг N — пройден чекпоинт N−1);
-// file — HTML-фрагмент в src/tutorial/dialogs/. Раннер выпускает событие { type: 'dialog', dialog }, окно — UI.
+// file — HTML-фрагмент в src/tutorial/dialogs/<язык>/. Раннер выпускает событие { type: 'dialog', dialog }, окно — UI.
 //
 // Состояния: idle — нет квеста; approach — миссия выбрана, плывём к зоне старта; ready — в зоне, ждём «Начать»;
 // active — идёт; failed — урок сорван (переворот), можно повторить шаг; done — пройден.

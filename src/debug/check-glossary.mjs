@@ -1,6 +1,7 @@
 // Запуск: jsc -m src/debug/check-glossary.mjs  (из корня проекта)
 // Проверяет glossary.js и ссылки href="#g-…" в manual.html.
 import { GLOSSARY } from '../ui/glossary.js';
+import { LANGS } from '../i18n/index.js';
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
 const html = readFile('manual.html');
 const ids = new Set();
@@ -16,4 +17,9 @@ for (const r of new Set(refs)) if (!ids.has(r)) { out(`manual.html → нет т
 const used = new Set(refs);
 const unused = GLOSSARY.filter((g) => !used.has(g.id)).map((g) => g.id);
 out(`терминов ${GLOSSARY.length}, ссылок ${refs.length} (${used.size} разных), без ссылок из текста: ${unused.length ? unused.join(', ') : '—'}`);
+// перевод: сколько терминов есть на каждом языке (нет — в учебнике и подсказках берётся ru)
+for (const l of LANGS.filter((x) => x !== 'ru')) {
+  const n = GLOSSARY.filter((g) => g[l]?.term && g[l]?.def).length;
+  out(`${l}: ${n}/${GLOSSARY.length} терминов`);
+}
 out(bad ? `ОШИБОК: ${bad}` : 'OK');

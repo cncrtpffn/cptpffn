@@ -1,7 +1,7 @@
 // Перевод разметки и смена языка (ядро — src/i18n/index.js). Элементы с текстом из словаря помечены атрибутами:
 // data-i18n — textContent, data-i18n-html — innerHTML (строки с <kbd>, <b>), data-i18n-title / -aria-label / -alt /
-// -placeholder — одноимённые атрибуты. Значение — ключ словаря.
-import { t, LANG, LANG_KEY, DEFAULT_LANG } from '../i18n/index.js';
+// -placeholder — одноимённые атрибуты. Значение — ключ словаря. Ссылки на manual.html ведут на учебник языка игры.
+import { t, LANG, LANG_KEY, DEFAULT_LANG, manualUrl } from '../i18n/index.js';
 
 const ATTRS = ['title', 'aria-label', 'alt', 'placeholder'];
 
@@ -13,6 +13,8 @@ export function applyDom(root = document) {
   }
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-html]')) el.innerHTML = t(el.dataset.i18nHtml);
+  // ссылки на учебник — на его перевод, если он есть
+  for (const el of root.querySelectorAll('a[href^="manual.html"]')) el.setAttribute('href', manualUrl(el.getAttribute('href').slice('manual.html'.length)));
   for (const a of ATTRS) for (const el of root.querySelectorAll(`[data-i18n-${a}]`)) el.setAttribute(a, t(el.getAttribute(`data-i18n-${a}`)));
 }
 
