@@ -166,11 +166,12 @@ const swallow = {
       case 'guest': {
         sim.perchPos(a.perch, P);
         const d = Math.hypot(P[0] - a.x, P[1] - a.y, P[2] - a.z);
-        if (d < 1.2) {
-          // последний метр — прямо в точку (лодка движется и кренится — по кругу не попасть)
+        if (d < 4) {
+          // последние метры — прямо в точку, с торможением (лодка движется и кренится — по кругу не попасть)
+          const dx = P[0] - a.x, dy = P[1] - a.y, dz = P[2] - a.z, st = Math.min(d, Math.max(1, d * 1.6) * dt);
+          a.x += dx / d * st; a.y += dy / d * st; a.z += dz / d * st;
           const k = Math.min(1, dt * 5);
-          a.x += (P[0] - a.x) * k; a.y += (P[1] - a.y) * k; a.z += (P[2] - a.z) * k;
-          a.psi = turnTo(a.psi, ctx.boat.psi, 6, dt); a.pitch *= 1 - k; a.roll *= 1 - k;
+          a.psi = turnTo(a.psi, d > 1 ? Math.atan2(dx, -dz) : ctx.boat.psi, 6, dt); a.pitch *= 1 - k; a.roll *= 1 - k; a.v = st / dt;
         } else {
           const v = d < 6 ? Math.max(1.5, d * 1.5) : 9;
           sim.flyTo(a, P[0], d < 8 ? P[1] : P[1] + 2, P[2], v, dt, W.turn * (d < 6 ? 2 : 1), false, d < 12);
