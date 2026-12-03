@@ -19,7 +19,7 @@
     ru: {
       logs: 'Логи', reload: 'Перезагрузить', failedTitle: 'Игра не запустилась', error: 'Произошла ошибка',
       loadError: 'Ошибка при загрузке', disabled: 'отключено', copied: 'Скопировано в буфер обмена',
-      selectManually: 'Текст выделен — скопируйте его вручную', shareTitle: 'Лог Кэтбота', shareFailed: 'Не удалось поделиться',
+      selectManually: 'Текст выделен — скопируйте его вручную', shareTitle: 'Лог «Кэтбот демо»', shareFailed: 'Не удалось поделиться',
       share: 'Поделиться', logsHint: 'Если что-то сломалось — пришлите этот текст разработчику.', copy: 'Копировать',
       download: 'Скачать .txt', close: 'Закрыть',
       // метки ошибок не из фич (подписи фич приходят уже переведёнными из src/diag/features.js)
@@ -121,7 +121,7 @@
   function text() {
     const now = new Date();
     const head = [
-      `Кэтбот — лог от ${now.toLocaleString('ru-RU')}`,
+      `Кэтбот демо — лог от ${now.toLocaleString('ru-RU')}`,
       `URL: ${location.href}`,
       `UA: ${navigator.userAgent}`,
       `Экран: ${screen.width}×${screen.height}, окно ${innerWidth}×${innerHeight}, DPR ${devicePixelRatio}`,

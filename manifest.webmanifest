@@ -1,7 +1,7 @@
 {
-  "name": "Кэтбот — парусная демо-сцена",
-  "short_name": "Кэтбот",
-  "lang": "ru",
+  "name": "Catboat demo",
+  "short_name": "Catboat demo",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

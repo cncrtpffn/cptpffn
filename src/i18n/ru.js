@@ -3,8 +3,9 @@
 // Перевод — копия файла (en.js, pt.js) с теми же ключами; см. docs/i18n.md.
 export default {
   // --- разметка index.html (data-i18n*, src/ui/i18n-dom.js); строки с HTML — data-i18n-html ---
-  'app.title': 'Кэтбот — парусная демо-сцена',
-  'app.short': 'Кэтбот',
+  'app.title': 'Кэтбот демо',
+  'app.short': 'Кэтбот демо',
+  'help.title': 'Кэтбот',
 
   'hud.knots': 'уз',
   'hud.heading': 'Курс',
