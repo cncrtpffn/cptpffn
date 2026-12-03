@@ -22,6 +22,9 @@ const pick = (o) => {
   return Object.keys(r).length ? r : undefined;
 };
 const wrap360 = (a) => ((a % 360) + 360) % 360;
+// облачность и пресет ветра раньше писались русскими именами — переводим в id (src/scene/clouds.js, weather-panel.js)
+const LEGACY_WEATHER = { 'Ясно': 'clear', 'Кучевые': 'cumulus', 'Перистые': 'cirrus', 'Пасмурно': 'overcast', 'Холодный фронт': 'front', 'Гроза': 'thunder', 'Штиль': 'calm', 'Лёгкий бриз': 'light', 'Умеренный': 'moderate', 'Свежий ветер': 'fresh', 'Крепкий ветер': 'strong', 'Шторм': 'storm' };
+export const weatherId = (v) => LEGACY_WEATHER[v] ?? v;
 
 // проверка сохранения мира: битые и лишние поля отбрасываются, null — сохранение негодно целиком
 export function cleanWorld(d) {
@@ -34,7 +37,7 @@ export function cleanWorld(d) {
     v: VERSION, map: str(d.map), at: num(d.at),
     timeOfDay: num(d.timeOfDay) === undefined ? undefined : Math.min(1, Math.max(0, d.timeOfDay)),
     weather: pick({
-      preset: str(w.preset), clouds: str(w.clouds),
+      preset: str(w.preset) && weatherId(w.preset), clouds: str(w.clouds) && weatherId(w.clouds),
       wind: pick({ speed: num(wi.speed), dirDeg: num(wi.dirDeg), gusts: bool(wi.gusts), gustStrength: num(wi.gustStrength), shiftDeg: num(wi.shiftDeg) }),
       sea: pick({ auto: bool(s.auto), state: num(s.state) }),
     }),

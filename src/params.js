@@ -37,8 +37,8 @@ export const GAME_PARAMS = [
   { name: 'campitch', kind: 'num', group: 'Камера', values: '°', default: 0, example: '10', desc: 'наклон взгляда' },
 
   { name: 'tod', kind: 'num', group: 'Сцена', values: '0..1', example: '0.9', desc: 'время суток: 0.5 — полдень, края — сумерки' },
-  { name: 'clouds', kind: 'str', group: 'Сцена', values: 'Ясно | Кучевые | …', example: 'Кучевые',
-    desc: 'тип облачности (имена — CLOUD_TYPES в src/scene/clouds.js)' },
+  { name: 'clouds', kind: 'str', group: 'Сцена', values: 'clear | cumulus | cirrus | overcast | front | thunder', example: 'cumulus',
+    desc: 'тип облачности (id — CLOUD_TYPES в src/scene/clouds.js; старые русские имена тоже понимаются)' },
   { name: 'dpr', kind: 'num', group: 'Сцена', example: '1.5', desc: 'зафиксировать плотность пикселей, без авто-разрешения' },
   { name: 'touch', kind: 'flag', group: 'Сцена', example: '1', desc: 'тач-управление на десктопе' },
 

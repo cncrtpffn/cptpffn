@@ -1,42 +1,43 @@
 import GUI from 'three/addons/libs/lil-gui.module.min.js';
-import { beaufort, BEAUFORT_NAMES, DEG, SEA } from '../config.js';
+import { beaufort, DEG, SEA } from '../config.js';
+import { t } from '../i18n/index.js';
 import { loadState, saveState } from './collapse.js';
 import { ICONS } from './icons.js';
 import { isTouchDevice } from './touch.js';
 
+// пресеты ветра; id пишется в сохранение (weather.preset), подпись — 'weather.preset.<id>'
 const PRESETS = {
-  'Штиль': { speed: 1.5, gusts: false, gustStrength: 0.2, shiftDeg: 5 },
-  'Лёгкий бриз': { speed: 4, gusts: true, gustStrength: 0.25, shiftDeg: 10 },
-  'Умеренный': { speed: 7, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
-  'Свежий ветер': { speed: 10.5, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
-  'Крепкий ветер': { speed: 14, gusts: true, gustStrength: 0.35, shiftDeg: 15 },
-  'Шторм': { speed: 19, gusts: true, gustStrength: 0.4, shiftDeg: 18 },
+  calm: { speed: 1.5, gusts: false, gustStrength: 0.2, shiftDeg: 5 },
+  light: { speed: 4, gusts: true, gustStrength: 0.25, shiftDeg: 10 },
+  moderate: { speed: 7, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
+  fresh: { speed: 10.5, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
+  strong: { speed: 14, gusts: true, gustStrength: 0.35, shiftDeg: 15 },
+  storm: { speed: 19, gusts: true, gustStrength: 0.4, shiftDeg: 18 },
 };
 
 // облачность, которую выставляет пресет ветра (потом её можно сменить вручную)
-const PRESET_CLOUDS = {
-  'Штиль': 'Ясно',
-  'Лёгкий бриз': 'Перистые',
-  'Умеренный': 'Кучевые',
-  'Свежий ветер': 'Холодный фронт',
-  'Крепкий ветер': 'Пасмурно',
-  'Шторм': 'Гроза',
-};
+const PRESET_CLOUDS = { calm: 'clear', light: 'cirrus', moderate: 'cumulus', fresh: 'front', strong: 'overcast', storm: 'thunder' };
 
+// варианты выпадающего списка lil-gui: { подпись: id }
+const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + id), id]));
+
+// Игровая часть панели (ветер, волнение, время, облака, производительность) — через словарь; отладочные
+// папки (вода, отражения, кильватер, …) остаются на русском. У папки key — id для запоминания свёрнутости
 export function createWeatherPanel({ wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start, resolution, perfOverlay }) {
-  const gui = new GUI({ title: 'Погода и сцена', width: 270 });
+  const gui = new GUI({ title: t('weather.title'), width: 270 });
   const state = { preset: start.weather.preset, timeOfDay: start.timeOfDay, clouds: start.weather.clouds };
+  const folder = (parent, key) => Object.assign(parent.addFolder(t(`weather.f.${key}`)), { key });
 
-  const fw = gui.addFolder('Ветер');
-  const speedCtl = fw.add(wind, 'baseSpeed', 0, 22, 0.5).name('Скорость, м/с');
-  const bfCtl = fw.add({ bf: '' }, 'bf').name('Бофорт').disable();
-  const updateBf = () => { const b = beaufort(wind.baseSpeed); bfCtl.setValue(`${b} — ${BEAUFORT_NAMES[b]}`); };
+  const fw = folder(gui, 'wind');
+  const speedCtl = fw.add(wind, 'baseSpeed', 0, 22, 0.5).name(t('weather.speed'));
+  const bfCtl = fw.add({ bf: '' }, 'bf').name(t('weather.beaufort')).disable();
+  const updateBf = () => { const b = beaufort(wind.baseSpeed); bfCtl.setValue(`${b} — ${t(`beaufort.${b}`)}`); };
   speedCtl.onChange(updateBf); updateBf();
-  fw.add(wind, 'baseDirDeg', 0, 360, 1).name('Откуда, °');
-  fw.add(wind, 'gusts').name('Порывы');
-  fw.add(wind, 'gustStrength', 0, 0.6, 0.05).name('Сила порывов');
-  fw.add(wind, 'shiftDeg', 0, 40, 1).name('Заходы, ±°');
-  fw.add(state, 'preset', Object.keys(PRESETS)).name('Пресет').onChange((name) => {
+  fw.add(wind, 'baseDirDeg', 0, 360, 1).name(t('weather.from'));
+  fw.add(wind, 'gusts').name(t('weather.gusts'));
+  fw.add(wind, 'gustStrength', 0, 0.6, 0.05).name(t('weather.gustStrength'));
+  fw.add(wind, 'shiftDeg', 0, 40, 1).name(t('weather.shift'));
+  fw.add(state, 'preset', options(Object.keys(PRESETS), 'weather.preset.')).name(t('weather.preset')).onChange((name) => {
     Object.assign(wind, PRESETS[name]);
     wind.baseSpeed = PRESETS[name].speed;
     state.clouds = PRESET_CLOUDS[name];
@@ -47,9 +48,9 @@ export function createWeatherPanel({ wind, sea, waves, env, world, water, wake, 
     updateBf();
   });
 
-  const fs = gui.addFolder('Море');
-  const autoCtl = fs.add(sea, 'auto').name('Волнение от ветра');
-  const stateCtl = fs.add(sea, 'state', 0, 1, 0.02).name('Волнение вручную');
+  const fs = folder(gui, 'sea');
+  const autoCtl = fs.add(sea, 'auto').name(t('weather.seaAuto'));
+  const stateCtl = fs.add(sea, 'state', 0, 1, 0.02).name(t('weather.seaState'));
   // множитель q Герстнера: 0 — синусоида, 1 — гребни острее всего (общий с физикой)
   fs.add(waves, 'sharpness', 0, 1, 0.02).name('Острота гребней');
   // амплитуда ∝ длина^p: 1 — короткие волны так же круты, как длинные (пятнисто), больше — глаже
@@ -193,17 +194,17 @@ export function createWeatherPanel({ wind, sea, waves, env, world, water, wake, 
   fb.add(particles.settings, 'shore').name('Прибой и скалы');
   fb.add(particles.settings, 'crest').name('Срыв гребней');
 
-  const fc = gui.addFolder('Сцена');
-  fc.add(state, 'timeOfDay', 0, 1, 0.01).name('Время суток').onChange((v) => env.setTimeOfDay(v));
-  fc.add(state, 'clouds', env.cloudTypes).name('Облачность').onChange((v) => env.setCloudType(v));
+  const fc = folder(gui, 'scene');
+  fc.add(state, 'timeOfDay', 0, 1, 0.01).name(t('weather.timeOfDay')).onChange((v) => env.setTimeOfDay(v));
+  fc.add(state, 'clouds', options(env.cloudTypes, 'clouds.')).name(t('weather.clouds')).onChange((v) => env.setCloudType(v));
   // луна в сумерках напротив солнца и её искры на воде
   const moonChanged = () => env.setTimeOfDay(state.timeOfDay);
   fc.add(env.sky.moon, 'enabled').name('Луна').onChange(moonChanged);
   fc.add(env.sky.moon, 'lift', 0, 40, 1).name('Высота луны, °').onChange(moonChanged);
   fc.add(env.sky.moon, 'size', 0.3, 3, 0.05).name('Размер луны, °').onChange(moonChanged);
   fc.add(env.sky.moon, 'glint', 0, 3, 0.05).name('Искры луны').onChange(moonChanged);
-  fc.add({ f: actions.righten }, 'f').name('Поставить лодку');
-  fc.add({ f: actions.resetBoat }, 'f').name('Вернуть в начало');
+  fc.add({ f: actions.righten }, 'f').name(t('weather.righten'));
+  fc.add({ f: actions.resetBoat }, 'f').name(t('weather.resetBoat'));
 
   // туман прячет стык сетки воды с дальним кольцом и край кольца на горизонте;
   // дальность задаёт облачность (environment.js, applyLighting); правка здесь держится до смены облачности
@@ -213,21 +214,21 @@ export function createWeatherPanel({ wind, sea, waves, env, world, water, wake, 
   ffog.add(env.fog, 'far', 100, 6000, 10).name('Сплошной, м').listen();
 
   // разрешение рендера: авто держит GPU-время кадра в бюджете (perf.js)
-  const fq = gui.addFolder('Производительность');
+  const fq = folder(gui, 'perf');
   const rs = resolution.state;
-  fq.add(rs, 'auto').name('Авто-разрешение');
-  fq.add(rs, 'ratio', 0.75, Math.max(1, rs.max), 0.25).name('Плотность пикселей').listen()
+  fq.add(rs, 'auto').name(t('weather.autoRes'));
+  fq.add(rs, 'ratio', 0.75, Math.max(1, rs.max), 0.25).name(t('weather.ratio')).listen()
     .onChange(() => { rs.auto = false; gui.controllersRecursive().forEach((c) => c.updateDisplay()); });
-  fq.add(perfOverlay.state, 'visible').name('Счётчик кадра');
+  fq.add(perfOverlay.state, 'visible').name(t('weather.perfOverlay'));
   // цена суши в кадре: снять часть и сравнить счётчик; вместе с ней пропадают её тени и отражение
   fq.add(world.terrain, 'visible').name('Рельеф');
   fq.add(world.settle.group, 'visible').name('Постройки');
   fq.add(world.veg.group, 'visible').name('Растительность');
   // лог игры с копированием и «поделиться» — для телефонов без консоли (src/diag/diag.js)
-  fq.add({ f: () => window.diag.open() }, 'f').name('Логи');
+  fq.add({ f: () => window.diag.open() }, 'f').name(t('weather.logs'));
 
   // папки по умолчанию свёрнуты, их состояние запоминается между сессиями
-  const path = (f) => (f.parent && f.parent !== gui ? `${path(f.parent)}/` : '') + f._title;
+  const path = (f) => (f.parent && f.parent !== gui ? `${path(f.parent)}/` : '') + (f.key ?? f._title);
   for (const f of gui.foldersRecursive()) {
     const key = `weather.${path(f)}`;
     f.open(!(loadState(key) ?? true));
@@ -236,8 +237,8 @@ export function createWeatherPanel({ wind, sea, waves, env, world, water, wake, 
 
   // при старте панель всегда свёрнута в кнопку-облачко
   gui.close();
-  gui.title(`<i class="ico">${ICONS.weather}</i><span class="gui-title-text">Погода и сцена</span>`);
-  gui.$title.title = 'Погода и сцена';
+  gui.title(`<i class="ico">${ICONS.weather}</i><span class="gui-title-text">${t('weather.title')}</span>`);
+  gui.$title.title = t('weather.title');
 
   // свёрнутая панель — кнопка-облачко справа вверху; развёрнутая на десктопе — панель справа,
   // на таче — диалог поверх всего с затемнённым фоном

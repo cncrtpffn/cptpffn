@@ -1,24 +1,26 @@
-// Экран загрузки: текущий этап, полоса по весам этапов и список готовых этапов с мс.
+// Экран загрузки: текущий этап, полоса по весам этапов и список готовых этапов с мс. Этап — id, подпись — 'load.<id>'.
 // Разметка и компас — статичные, в index.html (видны ещё до загрузки модулей). Текст меняется
 // только между синхронными шагами старта: после step() нужен await frame(), иначе браузер
 // не успеет его отрисовать.
+import { t } from '../i18n/index.js';
+
 const $ = (id) => document.getElementById(id);
 
 export function createLoading(weights) {
   const total = Object.values(weights).reduce((a, b) => a + b, 0);
   const box = $('loading'), fill = $('loading-fill'), label = $('loading-step'), log = $('loading-log');
   const done = [];
-  let cur = null, t = performance.now(), passed = 0;
+  let cur = null, t0 = performance.now(), passed = 0;
 
   // закрыть текущий этап: строка «этап … мс» в список
   function close() {
     if (!cur) return;
-    const now = performance.now(), ms = now - t;
-    t = now;
+    const now = performance.now(), ms = now - t0;
+    t0 = now;
     done.push({ этап: cur, мс: Math.round(ms) });
     passed += weights[cur] ?? 0;
     const li = document.createElement('li');
-    li.append(cur, Object.assign(document.createElement('span'), { textContent: `${Math.round(ms)} мс` }));
+    li.append(t(`load.${cur}`), Object.assign(document.createElement('span'), { textContent: t('units.ms', { n: Math.round(ms) }) }));
     log.append(li);
     fill.style.width = `${Math.min(100, (passed / total) * 100).toFixed(1)}%`;
     cur = null;
@@ -28,7 +30,7 @@ export function createLoading(weights) {
     step(name) {
       close();
       cur = name;
-      label.textContent = name + '…';
+      label.textContent = t(`load.${name}`) + '…';
     },
     // отдать кадр: rAF — браузер дошёл до отрисовки, setTimeout — кадр действительно ушёл на экран
     frame: () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))),

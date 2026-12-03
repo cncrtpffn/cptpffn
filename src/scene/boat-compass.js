@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEG } from '../config.js';
 import { POINTS, pointOfSail } from '../physics/trim.js';
+import { t } from '../i18n/index.js';
 
 // Компас на воде вокруг лодки — мировой двойник развёрнутой розы приборов (#rose): картушка с рисками через 10°,
 // буквами и цифрами (север — на −z, в мире не крутится), стрелка вымпельного ветра (куда дует) и жёлтая стрелка на цель.
@@ -128,14 +129,14 @@ function arcText(g, str, r, a, size) {
   g.font = `800 ${size}px ${FONT}`;
   const ws = [...str].map((ch) => g.measureText(ch).width), span = ws.reduce((s, w) => s + w, 0) / r;
   const flip = Math.cos(a * Math.PI / 180) < -0.01;
-  let t = a * Math.PI / 180 + (flip ? span / 2 : -span / 2);
+  let ang = a * Math.PI / 180 + (flip ? span / 2 : -span / 2);
   [...str].forEach((ch, i) => {
     const d = ws[i] / r / 2;
-    t += flip ? -d : d;
-    g.save(); g.rotate(t); g.translate(0, -r); if (flip) g.rotate(Math.PI);
+    ang += flip ? -d : d;
+    g.save(); g.rotate(ang); g.translate(0, -r); if (flip) g.rotate(Math.PI);
     label(g, ch, size);
     g.restore();
-    t += flip ? -d : d;
+    ang += flip ? -d : d;
   });
 }
 // текст вдоль радиуса, читается от центра наружу
@@ -318,7 +319,7 @@ export function createBoatCompass(scene) {
     }
     if (want.name) {
       pos = pointOfSail(Math.abs(twa) / DEG, pos);
-      const str = POINTS[pos][1] + (pos ? (side > 0 ? ' правого галса' : ' левого галса') : '');
+      const str = t(`point.${POINTS[pos][1]}`) + (pos ? ' ' + t(side > 0 ? 'compass.ofStarboard' : 'compass.ofPort') : '');
       if (str !== nameText) drawName(nameText = str);
       // верх подписи — верх экрана, спроецированный на воду: читается с любой камеры, включая «сверху»
       up.setFromMatrixColumn(camera.matrixWorld, 1);

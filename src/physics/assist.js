@@ -6,13 +6,13 @@
 import { BOAT, DEG } from '../config.js';
 import { ALPHA, heelLead, crewSide, sheetTarget, boardTarget } from './trim.js';
 
-export const TELEGRAPH = ['стоп', 'средний', 'полный'];
 // цели шкота, шверта и борта — src/physics/trim.js; ALPHA[0] = null — стоп, шкот потравлен до упора
 const HEEL_PANIC = 38 * DEG; // отдать шкот: угроза заливания
 const REEF_DELAY = 4;        // с: условие должно держаться
 const HINT_TIME = 3;
-export const HINT_TURN = 'Развернитесь к ветру, чтобы уменьшить скорость';
-export const HINT_CAP = 'Ход в этом уроке задаёт инструктор';
+// подсказки — ключи словаря (src/i18n/ru.js), текст подставляет HUD
+export const HINT_TURN = 'assist.hintTurn';
+export const HINT_CAP = 'assist.hintCap';
 
 export function createAssist(cfg = BOAT) {
   const REEF_AT = cfg.reefTws.fast; // рифы по сглаженному ветру
@@ -21,7 +21,7 @@ export function createAssist(cfg = BOAT) {
   const a = {
     telegraph: 2,
     tgMin: 0, tgMax: 2, // пределы телеграфа (уроки: setRange); reset() их не трогает
-    hint: '',      // подсказка вместо статуса паруса; '' — нет
+    hint: '',      // подсказка вместо статуса паруса (ключ словаря); '' — нет
     limited: false, // ход не сбросить: курс слишком полный для выбранного телеграфа
     locked: false,  // полный курс: выбранный ход не держится или ниже не сбавить — телеграф не действует
     channels: { sheet: true, board: true, crew: true, reef: true }, // что ведёт ассистент; остальное — игрок

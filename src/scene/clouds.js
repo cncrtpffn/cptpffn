@@ -34,12 +34,14 @@ function scatter(rng, add, n, R0, R1, y0 = 110) {
   }
 }
 
+// id облачности — латиницей (пишется в start.json и сохранения), подписи — словарь 'clouds.<id>' (src/i18n/ru.js).
+// Порядок ключей не менять: от индекса зависит сид облаков (build).
 // spawn(rng, add, at): add(shape, dx, dz, baseY, opts) — смещение от лодки; at(вдоль ветра, поперёк) → [dx, dz]
 export const CLOUD_TYPES = {
-  'Ясно': { overcast: 0, cirrus: 0, deck: null, spawn: (rng, add) => scatter(rng, add, 3, 16, 24) },
-  'Кучевые': { overcast: 0.05, cirrus: 3, deck: null, spawn: (rng, add) => scatter(rng, add, 30, 24, 46) },
-  'Перистые': { overcast: 0.1, cirrus: 14, deck: null, spawn: (rng, add) => scatter(rng, add, 3, 16, 24) },
-  'Пасмурно': {
+  clear: { overcast: 0, cirrus: 0, deck: null, spawn: (rng, add) => scatter(rng, add, 3, 16, 24) },
+  cumulus: { overcast: 0.05, cirrus: 3, deck: null, spawn: (rng, add) => scatter(rng, add, 30, 24, 46) },
+  cirrus: { overcast: 0.1, cirrus: 14, deck: null, spawn: (rng, add) => scatter(rng, add, 3, 16, 24) },
+  overcast: {
     overcast: 0.85, cirrus: 0, deck: { cover: 1, dark: 0.7 },
     spawn(rng, add) {
       for (let i = 0; i < 40; i++) {
@@ -47,14 +49,14 @@ export const CLOUD_TYPES = {
       }
     },
   },
-  'Холодный фронт': {
+  front: {
     overcast: 0.45, cirrus: 5, deck: { cover: 0.95, dark: 0.8, mask: 1 },
     spawn(rng, add, at) {
       add(coldFront(rng), ...at(-1200, 0), 110, { far: true, main: true, windAligned: true });
       for (let i = 0; i < 8; i++) add(cumulus(rng, 22 + rng() * 18), ...at(-600 + rng() * 1800, (rng() - 0.5) * 2600), 120 + rng() * 30);
     },
   },
-  'Гроза': {
+  thunder: {
     overcast: 0.5, cirrus: 0, deck: null,
     spawn(rng, add, at) {
       add(cumulonimbus(rng, 1), ...at(-1300, 300), 120, { far: true, main: true, windAligned: true });
@@ -267,7 +269,7 @@ export function createClouds(sky) {
   let clouds = [];    // { x, z, baseY, start, count, local: Float32Array, far }
   let wisps = [];     // { x, z, y, local: Matrix4 }
   let main = null;    // облако, за которым следует маска слоя
-  let pending = 'Кучевые';
+  let pending = 'cumulus';
   let type = CLOUD_TYPES[pending];
   let target = type.overcast;
   const state = { overcast: target };

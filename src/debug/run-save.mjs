@@ -23,7 +23,7 @@ function memStore(init = {}) {
 
 const START = {
   timeOfDay: 0.21,
-  weather: { preset: 'Умеренный', clouds: 'Кучевые', wind: { speed: 7, dirDeg: 0, gusts: true, gustStrength: 0.3, shiftDeg: 12 }, sea: { auto: true, state: 0.3 } },
+  weather: { preset: 'moderate', clouds: 'cumulus', wind: { speed: 7, dirDeg: 0, gusts: true, gustStrength: 0.3, shiftDeg: 12 }, sea: { auto: true, state: 0.3 } },
   boat: { x: 160, z: -90, headingDeg: 90, reefs: 0, board: 1 },
   camera: { mode: 'orbit', angleDeg: 45, distance: 32 },
 };
@@ -31,7 +31,7 @@ const DEG = Math.PI / 180;
 const boat = { x: 412.345, z: -77.7, psi: -30 * DEG, board: 0.5, sail: { reefTarget: 2 } };
 const wind = { baseSpeed: 10.5, baseDirDeg: 270, gusts: false, gustStrength: 0.35, shiftDeg: 8 };
 const sea = { auto: false, state: 0.62 };
-const scene = { timeOfDay: 0.8, clouds: 'Пасмурно', preset: 'Свежий ветер' };
+const scene = { timeOfDay: 0.8, clouds: 'overcast', preset: 'fresh' };
 const cam = { mode: 'chase', azimuth: -30 * DEG + 200 * DEG, distance: 21.3, deckYaw: 0 };
 
 // --- круговой путь ---
@@ -46,7 +46,7 @@ const cam = { mode: 'chase', azimuth: -30 * DEG + 200 * DEG, distance: 21.3, dec
   check(r.boat.reefs === 2 && r.boat.board === 0.5, 'рифы и шверт');
   check(r.camera.mode === 'chase' && near(r.camera.angleDeg, 200) && near(r.camera.distance, 21.3), `камера ${r.camera.mode} ${r.camera.angleDeg}° ${r.camera.distance} м`);
   const m = mergeStart(START, r);
-  check(m.timeOfDay === 0.8 && m.weather.clouds === 'Пасмурно' && m.weather.preset === 'Свежий ветер', 'время, облака, пресет');
+  check(m.timeOfDay === 0.8 && m.weather.clouds === 'overcast' && m.weather.preset === 'fresh', 'время, облака, пресет');
   check(m.weather.wind.speed === 10.5 && m.weather.wind.dirDeg === 270 && m.weather.wind.gusts === false, 'ветер');
   check(m.weather.sea.auto === false && m.weather.sea.state === 0.62, 'море');
   check(m.boat === START.boat, 'лодка start.json не тронута (старт карты для «Вернуть лодку»)');
@@ -73,6 +73,13 @@ const cam = { mode: 'chase', azimuth: -30 * DEG + 200 * DEG, distance: 21.3, dec
   check(readSave(null, 'demo') === null, 'без хранилища — без ошибок');
   const thrower = { getItem() { throw new Error('denied'); } };
   check(readSave(thrower, 'demo') === null, 'хранилище бросает — без ошибок');
+}
+
+// --- старые сохранения: облачность и пресет русскими именами (до id в i18n-prep) ---
+{
+  const st = memStore({ [saveKey('demo')]: JSON.stringify({ v: 1, weather: { preset: 'Свежий ветер', clouds: 'Холодный фронт' }, boat: { x: 1, z: 2 } }) });
+  const r = readSave(st, 'demo');
+  check(r.weather.preset === 'fresh' && r.weather.clouds === 'front', `русские имена → id (${r.weather.preset}, ${r.weather.clouds})`);
 }
 
 // --- файл сохранения ---

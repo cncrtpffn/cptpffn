@@ -22,7 +22,7 @@ import { createObstacles } from './physics/obstacles.js';
 import { LESSONS, MISSIONS, QUESTS, COURSE } from './tutorial/quests.js';
 import { createQuestRunner } from './tutorial/runner.js';
 import { createProgress } from './tutorial/progress.js';
-import { readSave, mergeStart, snapshot, writeSave, exportBundle, importBundle, clearProgress, ASSIST_KEY, COMPASS_KEY, COMPASS_LAYERS_KEY } from './save.js';
+import { readSave, mergeStart, snapshot, writeSave, exportBundle, importBundle, clearProgress, weatherId, ASSIST_KEY, COMPASS_KEY, COMPASS_LAYERS_KEY } from './save.js';
 import { createQuestUi } from './ui/quest-ui.js';
 import { createQuestMarker } from './scene/quest-marker.js';
 import { createBoatCompass, markBoatStencil, COMPASS_LAYERS } from './scene/boat-compass.js';
@@ -39,19 +39,19 @@ import { applyIcons } from './ui/icons.js';
 import { createPerf, createAdaptiveResolution, createPerfOverlay } from './perf.js';
 import { readParams } from './params.js';
 import { createLoading } from './ui/loading.js';
+import { t, pick } from './i18n/index.js';
 import { register, optional, critical, criticalAsync, tick, guardFrame, installShaderGuard, processShaderErrors, compileAndCheck } from './diag/features.js';
 import './debug/polar.js';
 
 const STEP = 1 / 120;
-// экран загрузки: этапы и их веса для полосы (≈ мс на десктопе, демо). Между этапами — await loading.frame():
+// экран загрузки: этапы (id, подписи — словарь 'load.<id>'; этапы мира — ключи buildWorldAsync) и их веса для полосы (≈ мс на десктопе, демо). Между этапами — await loading.frame():
 // старт — синхронный код, без паузы браузер не покажет новый текст
 const loading = createLoading({
-  'Настройки': 10, 'Рендерер': 15, 'Поле высот': 320, 'Биомы': 60, 'План поселений': 220, 'Рельеф': 35,
-  'Поселения': 175, 'Растительность': 30, 'Небо и свет': 5, 'Карта берега': 440, 'Вода': 5,
-  'Лодка и брызги': 70, 'Интерфейс': 10, 'Промотка': 0, 'Шейдеры': 150, 'Первый кадр': 70,
+  settings: 10, renderer: 15, heights: 320, biomes: 60, plan: 220, terrain: 35,
+  settlements: 175, vegetation: 30, sky: 5, shore: 440, water: 5,
+  boat: 70, ui: 10, warmup: 0, shaders: 150, firstFrame: 70,
 });
-const WORLD_STEPS = { heights: 'Поле высот', biomes: 'Биомы', plan: 'План поселений', terrain: 'Рельеф', settlements: 'Поселения', vegetation: 'Растительность' };
-loading.step('Настройки');
+loading.step('settings');
 // стартовый сетап: время суток, погода, положение лодки
 const START_JSON = await fetch('start.json').then((r) => {
   if (!r.ok) throw new Error(`start.json: HTTP ${r.status}`);
@@ -105,7 +105,7 @@ if (LESSON) {
   Object.assign(startBoat, { x: s.x, z: s.z, headingDeg: s.hdg, reefs: s.reefs ?? 0, board: s.board ?? 1 });
 }
 
-loading.step('Рендерер');
+loading.step('renderer');
 await loading.frame();
 const canvas = document.getElementById('c');
 // стенсил — «дырка» в воде внутри открытых лодок (waterline.js, createWaterlineCap)
@@ -150,11 +150,11 @@ const sea = { ...SEA, ...START.weather.sea };
 // тень — окном вокруг камеры (на таче меньше и грубее)
 // без мира, окружения (небо, свет), карты берега, кильватера и воды игры нет: при ошибке — экран с логами.
 // Остальное необязательно: при ошибке создаётся заглушка с тем же API (src/diag/features.js)
-const world = await criticalAsync('world', 'мир', () => buildWorldAsync(MAP, { density: P.veg ?? 1 }, (k) => {
-  loading.step(WORLD_STEPS[k]);
+const world = await criticalAsync('world', t('feat.world'), () => buildWorldAsync(MAP, { density: P.veg ?? 1 }, (k) => {
+  loading.step(k);
   return loading.frame();
 }));
-loading.step('Небо и свет');
+loading.step('sky');
 await loading.frame();
 // препятствия на воде (src/physics/obstacles.js): регатные знаки лёгкие — лодка их отталкивает,
 // навигационные буи и мостки неподвижны. Буй в сцене следует за своим препятствием (d.obs)
@@ -170,40 +170,40 @@ const buoyDefs = [...world.buoys, ...marks.filter((m) => m.kind !== 'point')].ma
 // знаки для квестов по id (якорная точка; лёгкий знак может отъехать на пару метров)
 const questMarks = new Map([...marks.map((m) => [m.id, m]), ...buoyDefs.map((d) => [d.obs.id, { x: d.x, z: d.z }])]);
 world.piers.forEach((p, i) => obstacles.addBox({ id: `pier-${i}`, ...p, kind: 'pier' }));
-const env = critical('env', 'окружение', () => createEnvironment(scene, { ...SCENE, timeOfDay: START.timeOfDay, shadowSize: isTouchDevice() ? 1024 : 4096,
+const env = critical('env', t('feat.env'), () => createEnvironment(scene, { ...SCENE, timeOfDay: START.timeOfDay, shadowSize: isTouchDevice() ? 1024 : 4096,
   buoys: buoyDefs, shadowRange: isTouchDevice() ? 70 : 120 }));
 scene.add(world.group);
 // ?sea=1 — стенд «только море» для замера цены суши; физика, мели и буи остаются
 if (P.sea) world.group.visible = false;
 console.log(world.summary());
-loading.step('Карта берега');
+loading.step('shore');
 await loading.frame();
 const bakeT0 = performance.now();
 // карта берега — на весь мир: тексель ≈0.4 м у демо 1.5 км, ≈0.75 м у карты 3 км (на таче вдвое крупнее)
-const shoreMap = critical('shore', 'карта берега', () => bakeShoreMap([world.shore], { maxSize: isTouchDevice() ? 2048 : 4096 }));
+const shoreMap = critical('shore', t('feat.shore'), () => bakeShoreMap([world.shore], { maxSize: isTouchDevice() ? 2048 : 4096 }));
 const bakeMs = performance.now() - bakeT0;
 // физика гасит волны у берега так же, как вершинный шейдер воды
 waves.damp = (x, z) => shoreDamp(shoreMap.depthAt(x, z));
-loading.step('Вода');
+loading.step('water');
 await loading.frame();
-const wake = critical('wake', 'кильватер', () => createWake());
+const wake = critical('wake', t('feat.wake'), () => createWake());
 // без отражения объектов вода живёт: пустая текстура и render-пустышка, галка «Объекты» снята
-const planar = optional('planar', 'отражение объектов', () => createPlanarReflection(renderer),
+const planar = optional('planar', t('feat.planar'), () => createPlanarReflection(renderer),
   () => ({ texture: null, matrix: new THREE.Matrix4(), render() {}, state: { scale: 0.5 }, failed: true }));
-const water = critical('water', 'вода', () => createWater(waves, {
+const water = critical('water', t('feat.water'), () => createWater(waves, {
   size: SCENE.waterSize, segments: SCENE.waterSegments, shoreMap, wake, sky: env.sky, planar,
   shadowCamera: env.sun.shadow.camera,
 }));
 // второй рендер дорог: на телефонах и планшетах отражение объектов по умолчанию выключено
 water.reflection.objects = !isTouchDevice() && !planar.failed;
 scene.add(water.mesh, water.far);
-loading.step('Лодка и брызги');
+loading.step('boat');
 await loading.frame();
-const boatMesh = critical('boat', 'лодка', () => createBoatMesh());
+const boatMesh = critical('boat', t('feat.boat'), () => createBoatMesh());
 scene.add(boatMesh.group);
 markBoatStencil(boatMesh.group); // лодка поверх компаса у лодки
 // бурун у носа, вдоль борта и у кормы
-const bowWave = optional('bowwave', 'бурун', () => createBowWave(wake, hullGeometry()), () => ({
+const bowWave = optional('bowwave', t('feat.bowwave'), () => createBowWave(wake, hullGeometry()), () => ({
   mesh: null, lines: null, waterline: { contour: null }, settings: { enabled: false, bow: 1, lumps: 1, waterline: false },
   update() {}, reset() {},
 }));
@@ -212,7 +212,7 @@ if (bowWave.mesh) scene.add(bowWave.mesh, bowWave.lines);
 const bowl = P.bowl ? createTestBowls(Math.max(1, Math.round(P.bowl)), startBoat.x + 6, startBoat.z - 6) : null;
 if (bowl) scene.add(...bowl.objects);
 // брызги: общая система частиц и эмиттеры; на таче частиц вдвое меньше
-const particles = optional('particles', 'брызги', () => createParticles({ scale: isTouchDevice() ? 0.5 : 1 }), () => ({
+const particles = optional('particles', t('feat.particles'), () => createParticles({ scale: isTouchDevice() ? 0.5 : 1 }), () => ({
   meshes: [], settings: { enabled: false, strength: 1, bow: true, shore: true, crest: true },
   update() {}, clear() {}, stats: { drops: 0, mist: 0, lod: 0, ms: 0 }, failed: true,
 }));
@@ -222,10 +222,10 @@ if (P.sea) { Object.assign(water.surf, { enabled: false, shallows: false }); par
 // эмиттеры без системы частиц не создаются: она уже в тосте
 const noEmitter = () => ({ update() {}, stats: {} });
 const emitter = (id, label, create) => (particles.failed ? noEmitter() : optional(id, label, create, noEmitter));
-const bowSpray = emitter('bowspray', 'брызги от носа', () => createBowSpray(particles));
-const shoreSpray = emitter('shorespray', 'брызги прибоя', () => createShoreSpray(particles, shoreMap));
-const crestSpray = emitter('crestspray', 'срыв гребней', () => createCrestSpray(particles));
-const followCam = critical('camera', 'камера', () => new FollowCamera(camera, canvas));
+const bowSpray = emitter('bowspray', t('feat.bowspray'), () => createBowSpray(particles));
+const shoreSpray = emitter('shorespray', t('feat.shorespray'), () => createShoreSpray(particles, shoreMap));
+const crestSpray = emitter('crestspray', t('feat.crestspray'), () => createCrestSpray(particles));
+const followCam = critical('camera', t('feat.camera'), () => new FollowCamera(camera, canvas));
 // в отражение — крупное: суша, постройки, деревья, буи, облака, лодка без мелочи; свет — весь.
 // Трава, кусты и камни (прототип мельче 1.5 м) — почти миллион треугольников, в отражении на половинном разрешении не видны
 scene.traverse((o) => { if (o.isLight) markReflected(o); });
@@ -238,25 +238,25 @@ markReflected(boatMesh.group, { minRadius: 0.25 });
 markReflected(boatMesh.sailor.group, { minRadius: 0.1 }); // моряк мельче, но заметен: тело, голова, шапка
 const cloudsHidden = [env.clouds.group], noHide = [];
 
-loading.step('Интерфейс');
+loading.step('ui');
 await loading.frame();
 // фичи для мягкой деградации: корни объектов (по ним сломанный шейдер находит владельца) и как выключить.
 // Без своего disable прячутся только объекты со сломанным шейдером
-register('water', 'вода (простая заливка)', [water.mesh, water.far], () => water.degrade());
-register('sky', 'небо', [env.sky.mesh], () => { env.sky.mesh.visible = false; scene.background = env.fog.color; });
-register('clouds', 'облака', [env.clouds.group], () => { env.clouds.group.visible = false; });
+register('water', t('feat.waterDetail'), [water.mesh, water.far], () => water.degrade());
+register('sky', t('feat.sky'), [env.sky.mesh], () => { env.sky.mesh.visible = false; scene.background = env.fog.color; });
+register('clouds', t('feat.clouds'), [env.clouds.group], () => { env.clouds.group.visible = false; });
 const hideAll = (list) => { for (const o of list) o.visible = false; };
-register('particles', 'брызги', particles.meshes, () => { particles.settings.enabled = false; particles.clear(); hideAll(particles.meshes); });
-for (const [id, label] of [['bowspray', 'брызги от носа'], ['shorespray', 'брызги прибоя'], ['crestspray', 'срыв гребней']]) register(id, label);
-register('bowwave', 'бурун', [bowWave.mesh, bowWave.lines], () => {
+register('particles', t('feat.particles'), particles.meshes, () => { particles.settings.enabled = false; particles.clear(); hideAll(particles.meshes); });
+for (const id of ['bowspray', 'shorespray', 'crestspray']) register(id, t(`feat.${id}`));
+register('bowwave', t('feat.bowwave'), [bowWave.mesh, bowWave.lines], () => {
   Object.assign(bowWave.settings, { enabled: false, waterline: false });
   if (bowWave.mesh) hideAll([bowWave.mesh, bowWave.lines]);
 });
-register('wake', 'кильватер', [], () => { wake.settings.enabled = false; wake.reset(); });
-register('planar', 'отражение объектов', [], () => { water.reflection.objects = false; });
-register('world', 'суша, постройки, растительность', [world.group]);
-register('buoys', 'буи', env.buoys);
-register('boat', 'лодка (часть модели)', [boatMesh.group]);
+register('wake', t('feat.wake'), [], () => { wake.settings.enabled = false; wake.reset(); });
+register('planar', t('feat.planar'), [], () => { water.reflection.objects = false; });
+register('world', t('feat.worldDetail'), [world.group]);
+register('buoys', t('feat.buoys'), env.buoys);
+register('boat', t('feat.boatDetail'), [boatMesh.group]);
 
 // --- замеры и разрешение ---
 // вода — самое дорогое на GPU, и цена растёт с числом пикселей: на таче потолок DPR 1.5,
@@ -264,19 +264,19 @@ register('boat', 'лодка (часть модели)', [boatMesh.group]);
 const perf = createPerf(renderer);
 const resolution = createAdaptiveResolution(renderer, perf, { max: Math.min(window.devicePixelRatio, isTouchDevice() ? 1.5 : 2) });
 if ('dpr' in P) { resolution.state.auto = false; resolution.state.ratio = P.dpr; }
-const perfOverlay = optional('perfoverlay', 'счётчик кадра', () => createPerfOverlay(perf, resolution, renderer, { visible: !!P.perf }),
+const perfOverlay = optional('perfoverlay', t('feat.perfoverlay'), () => createPerfOverlay(perf, resolution, renderer, { visible: !!P.perf }),
   () => ({ state: { visible: false }, update() {} }));
-register('perfoverlay', 'счётчик кадра', [], () => { perfOverlay.state.visible = false; });
+register('perfoverlay', t('feat.perfoverlay'), [], () => { perfOverlay.state.visible = false; });
 
 // --- UI ---
-const input = critical('input', 'управление', () => new Input());
+const input = critical('input', t('feat.input'), () => new Input());
 // без HUD — только справка по паузе
-const hud = optional('hud', 'приборы', () => new Hud(), () => ({
+const hud = optional('hud', t('feat.hud'), () => new Hud(), () => ({
   update() {},
   toast() {},
   showHelp(v, min = false) { document.getElementById('help').classList.toggle('hidden', !v || min); },
 }));
-register('hud', 'приборы');
+register('hud', t('feat.hud'));
 let paused = false;
 const actions = {
   // в уроке «поставить лодку» = начать урок заново (переворот срывает урок)
@@ -292,7 +292,7 @@ const actions = {
     hud.toast('Лодку вывели на глубину');
   },
 };
-const panel = optional('panel', 'панель настроек', () => createWeatherPanel({ wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
+const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ wind, sea, waves, env, world, water, wake, bowWave, particles, actions, start: START, resolution, perfOverlay }));
 input.bindKeyHints(document.getElementById('hud'));
 // ассистент («авто-матрос», src/physics/assist.js): ведёт всё, кроме руля; шкот заменяет телеграф.
 // По умолчанию выключен, выбор помнится; ?assist=0|1 — задать на этот запуск
@@ -300,7 +300,7 @@ const assist = createAssist();
 // советчик настройки (тот же источник целей, что у ассистента): отметки оптимума и подсказки в HUD
 const advisor = createTrimAdvisor();
 let advice = null;
-register('advice', 'подсказки настройки', [], () => { advice = null; document.querySelectorAll('.ctl.hint, #touch-ui .hint').forEach((el) => el.classList.remove('hint')); });
+register('advice', t('feat.advice'), [], () => { advice = null; document.querySelectorAll('.ctl.hint, #touch-ui .hint').forEach((el) => el.classList.remove('hint')); });
 let assistOn = false;
 try { assistOn = localStorage.getItem(ASSIST_KEY) === '1'; } catch { /* хранилище недоступно */ }
 if ('assist' in P) assistOn = !!P.assist;
@@ -357,14 +357,14 @@ document.getElementById('btn-resume-chip').addEventListener('click', () => setPa
 document.getElementById('help').addEventListener('click', (e) => { if (e.target.id === 'help') setPaused(false); });
 
 // тач-управление и сворачиваемые панели
-optional('icons', 'иконки', () => applyIcons());
-const touchUi = optional('touch', 'тач-управление', () => createTouchControls(input));
-register('touchind', 'индикаторы руля и шкота');
+optional('icons', t('feat.icons'), () => applyIcons());
+const touchUi = optional('touch', t('feat.touch'), () => createTouchControls(input));
+register('touchind', t('feat.touchind'));
 const touch = isTouchDevice();
-optional('fullscreen', 'полный экран', () => setupFullscreen([...document.querySelectorAll('.btn-fullscreen')], { lockPortrait: touch }));
+optional('fullscreen', t('feat.fullscreen'), () => setupFullscreen([...document.querySelectorAll('.btn-fullscreen')], { lockPortrait: touch }));
 // на телефонах только портрет: в ландшафте поверх игры заглушка (CSS #rotate), симуляция стоит
 const phoneLandscape = matchMedia('(orientation: landscape) and (max-height: 500px)');
-optional('collapse', 'сворачивание панелей', () => {
+optional('collapse', t('feat.collapse'), () => {
   const hudMain = document.getElementById('hud-main'), hudControls = document.getElementById('hud-controls');
   if (touch) {
     // на таче приборы и органы управления — одна плашка у верхнего края: органы управления
@@ -415,7 +415,7 @@ const questMark = (id) => questMarks.get(id);
 const questMarkNow = (id) => obsById.get(id) ?? questMarks.get(id); // лёгкий знак мог отъехать
 let compassCtl = null; // компас у лодки для уроков: { apply({ enabled, layers }) } — задаётся с компасом ниже
 const questView = { x: 0, z: 0, yaw: 0 }, camDir = new THREE.Vector3(); // взгляд камеры для условия looking
-const quests = optional('quests', 'обучение', () => {
+const quests = optional('quests', t('feat.quests'), () => {
   const runner = createQuestRunner(QUESTS);
   // у квестов с режимами (variants) время пишется ещё и под '<id>:<режим>'
   const knownIds = QUESTS.flatMap((q) => [q.id, ...(q.variants ?? []).map((v) => `${q.id}:${v.id}`)]);
@@ -549,11 +549,11 @@ const quests = optional('quests', 'обучение', () => {
         }
       }
       // старт по отсчёту: тосты на сигнал и фальстарт
-      const t = runner.state === 'active' ? runner.target(boat, questMark) : null;
-      if (t && t.countdown !== undefined) {
-        if (countdown > 0 && t.countdown === 0) hud.toast('Старт!', 'info', 2500);
-        if (t.early && !early) hud.toast('Фальстарт: вернитесь за линию и стартуйте снова', 'soft', 4000);
-        countdown = t.countdown; early = t.early;
+      const tg = runner.state === 'active' ? runner.target(boat, questMark) : null;
+      if (tg && tg.countdown !== undefined) {
+        if (countdown > 0 && tg.countdown === 0) hud.toast('Старт!', 'info', 2500);
+        if (tg.early && !early) hud.toast('Фальстарт: вернитесь за линию и стартуйте снова', 'soft', 4000);
+        countdown = tg.countdown; early = tg.early;
       }
     },
     target() { return runner.state === 'idle' || runner.state === 'done' ? null : runner.target(boat, questMark); },
@@ -564,9 +564,9 @@ const quests = optional('quests', 'обучение', () => {
   input.on('quests', () => q.toggleMenu());
   return q;
 }, () => null);
-register('quests', 'обучение', quests ? [quests.marker.group] : []);
+register('quests', t('feat.quests'), quests ? [quests.marker.group] : []);
 // компас вокруг лодки: ветер всегда, цель — в задании; переключатель — кнопка и K, по умолчанию включён
-const boatCompass = optional('compass', 'компас у лодки', () => createBoatCompass(scene), () => null);
+const boatCompass = optional('compass', t('feat.compass'), () => createBoatCompass(scene), () => null);
 if (boatCompass) {
   const btn = document.getElementById('btn-compass');
   const setCompass = (v, save = true) => {
@@ -605,7 +605,7 @@ if (boatCompass) {
     },
   });
 } else document.getElementById('btn-compass').style.display = 'none';
-register('compass', 'компас у лодки', boatCompass ? [boatCompass.group] : []);
+register('compass', t('feat.compass'), boatCompass ? [boatCompass.group] : []);
 if (quests && P.quest) {
   const qq = quests.runner.get(P.quest);
   if (qq) quests.start(P.quest);
@@ -689,7 +689,7 @@ const camPitch = (P.campitch || 0) * DEG;
 if ('reefs' in P) boat.sail.setReef(Math.trunc(P.reefs));
 if ('board' in P) boat.board = P.board;
 if ('tod' in P) env.setTimeOfDay(P.tod);
-if ('clouds' in P) env.setCloudType(P.clouds, true);
+if ('clouds' in P) env.setCloudType(weatherId(P.clouds), true);
 // автопилот отладки: руль держит угол к ветру, остальное — ассистент
 const autoTwa = (P.twa || 60) * DEG;
 const autoRudder = { rudder: 0, rudderAngle: 0 };
@@ -701,7 +701,7 @@ function autopilotControls() {
   return autoRudder;
 }
 if ('t' in P) {
-  loading.step('Промотка');
+  loading.step('warmup');
   await loading.frame();
   const secs = P.t;
   for (let i = 0; i < secs / STEP; i++) {
@@ -743,9 +743,9 @@ function step(now) {
     const controls = debugAuto ? autopilotControls() : input.controls;
     const assisted = assistOn || debugAuto;
     if (auto('sheet')) {
-      const t = Math.abs(controls.sheet) > 0.3 ? Math.sign(controls.sheet) : 0;
-      if (t && t !== telegraphAxis) assist.request(t, boat);
-      telegraphAxis = t;
+      const ax = Math.abs(controls.sheet) > 0.3 ? Math.sign(controls.sheet) : 0;
+      if (ax && ax !== telegraphAxis) assist.request(ax, boat);
+      telegraphAxis = ax;
     }
     let n = 0;
     while (acc >= STEP && n < 12) {
@@ -806,12 +806,12 @@ function step(now) {
   }
 }
 // шейдеры — до первого кадра, пока виден экран загрузки: сломанные фичи выключаются заранее
-loading.step('Шейдеры');
+loading.step('shaders');
 await loading.frame();
 await compileAndCheck(renderer, scene, camera);
 // прогревочный кадр под заставкой: загрузка геометрии и текстур в GPU, карта теней, отражение.
 // dt ≈ 0 — симуляция не сдвигается. Без него фризом был первый кадр после заставки
-loading.step('Первый кадр');
+loading.step('firstFrame');
 await loading.frame();
 last = performance.now();
 guardFrame(() => step(last));

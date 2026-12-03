@@ -1,4 +1,5 @@
-import { DEG, beaufort, BEAUFORT_NAMES } from '../config.js';
+import { DEG, beaufort } from '../config.js';
+import { t, plural } from '../i18n/index.js';
 import { POINTS, pointOfSail } from '../physics/trim.js';
 
 const $ = (id) => document.getElementById(id);
@@ -179,7 +180,7 @@ export class Hud {
     set(e.heel, 'textContent', Math.abs(heel).toFixed(0) + '° ' + (heel > 0.5 ? 'пр' : heel < -0.5 ? 'лв' : ''));
     set(e.leeway, 'textContent', (boat.u > 0.3 ? Math.abs(boat.leeway / DEG).toFixed(1) : '—') + '°');
     const bf = beaufort(wind.baseSpeed);
-    set(e.beaufort, 'textContent', `${bf} балл${bf === 1 ? '' : bf < 5 ? 'а' : 'ов'} — ${BEAUFORT_NAMES[bf]}` + (wind.gusts ? ` · порыв ${Math.round(wind.gustFactor * 100)}%` : ''));
+    set(e.beaufort, 'textContent', `${plural(bf, 'hud.beaufort')} — ${t(`beaufort.${bf}`)}` + (wind.gusts ? ` · ${t('hud.gust', { pct: Math.round(wind.gustFactor * 100) })}` : ''));
 
     // органы управления
     const rud = boat.rudder / boat.cfg.rudderMax;
@@ -201,14 +202,14 @@ export class Hud {
     // курс к ветру: название, галс (кроме мёртвого угла) и угол
     const twaDeg = Math.abs(aw.twa) / DEG;
     this._pos = pointOfSail(twaDeg, this._pos ?? -1);
-    set(e.pos, 'textContent', POINTS[this._pos][1]);
+    set(e.pos, 'textContent', t(`point.${POINTS[this._pos][1]}`));
     set(e.posTack, 'textContent', this._pos ? (aw.twa > 0 ? ' · правый галс' : ' · левый галс') : '');
     set(e.posDeg, 'textContent', Math.round(twaDeg) + '°');
     let st = STATUS[sail.status] || STATUS.ok;
     if (assist?.channels.sheet) {
       const tg = assist.telegraph;
       e.telegraph.forEach((c, i) => { c.classList.toggle('on', i === tg); c.classList.toggle('off', i < assist.tgMin || i > assist.tgMax); });
-      if (assist.hint) st = [assist.hint, 'luff'];
+      if (assist.hint) st = [t(assist.hint), 'luff'];
       else if (tg < 2 && (sail.status === 'luff' || sail.status === 'ok')) st = ASSIST_STATUS[tg];
     }
     set(e.status, 'textContent', st[0]);

@@ -1,8 +1,8 @@
 {
   "timeOfDay": 0.21,
   "weather": {
-    "preset": "Умеренный",
-    "clouds": "Кучевые",
+    "preset": "moderate",
+    "clouds": "cumulus",
     "wind": { "speed": 7, "dirDeg": 0, "gusts": true, "gustStrength": 0.3, "shiftDeg": 12 },
     "sea": { "auto": true, "state": 0.3 }
   },
