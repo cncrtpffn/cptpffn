@@ -6,7 +6,11 @@ import { t, LANG, LANG_KEY, DEFAULT_LANG } from '../i18n/index.js';
 const ATTRS = ['title', 'aria-label', 'alt', 'placeholder'];
 
 export function applyDom(root = document) {
-  if (root === document) document.documentElement.lang = LANG === 'pseudo' ? DEFAULT_LANG : LANG;
+  if (root === document) {
+    document.documentElement.lang = LANG === 'pseudo' ? DEFAULT_LANG : LANG;
+    document.title = t('app.title');
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', t('app.short'));
+  }
   for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of root.querySelectorAll('[data-i18n-html]')) el.innerHTML = t(el.dataset.i18nHtml);
   for (const a of ATTRS) for (const el of root.querySelectorAll(`[data-i18n-${a}]`)) el.setAttribute(a, t(el.getAttribute(`data-i18n-${a}`)));

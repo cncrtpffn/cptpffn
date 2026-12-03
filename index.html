@@ -64,48 +64,48 @@
         <g id="rose-mini-letters"></g>
       </svg>
       <div class="readouts">
-        <div class="big"><span id="hud-speed">0.0</span><small>уз</small></div>
-        <div class="row"><span>Курс</span><b id="hud-heading">000°</b></div>
-        <div class="row hidden" id="hud-target-row"><span class="dot target"></span><span>Цель</span><b id="hud-target">—</b></div>
-        <div class="row"><span class="dot true"></span><span>Истинный</span><b><span id="hud-tws">0</span> м/с<span class="kbd-only"> · <span id="hud-twa">0°</span></span></b></div>
-        <div class="row"><span class="dot app"></span><span>Вымпельный</span><b><span id="hud-aws">0</span> м/с<span class="kbd-only"> · <span id="hud-awa">0°</span></span></b></div>
-        <div class="row kbd-only"><span>Крен</span><b id="hud-heel">0°</b></div>
-        <div class="row kbd-only"><span>Дрейф</span><b id="hud-leeway">0°</b></div>
+        <div class="big"><span id="hud-speed">0.0</span><small data-i18n="hud.knots"></small></div>
+        <div class="row"><span data-i18n="hud.heading"></span><b id="hud-heading">000°</b></div>
+        <div class="row hidden" id="hud-target-row"><span class="dot target"></span><span data-i18n="hud.target"></span><b id="hud-target">—</b></div>
+        <div class="row"><span class="dot true"></span><span data-i18n="hud.trueWind"></span><b><span id="hud-tws">0</span><span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-twa">0°</span></span></b></div>
+        <div class="row"><span class="dot app"></span><span data-i18n="hud.appWind"></span><b><span id="hud-aws">0</span><span data-i18n="hud.ms"></span><span class="kbd-only"> · <span id="hud-awa">0°</span></span></b></div>
+        <div class="row kbd-only"><span data-i18n="hud.heel"></span><b id="hud-heel">0°</b></div>
+        <div class="row kbd-only"><span data-i18n="hud.leeway"></span><b id="hud-leeway">0°</b></div>
         <div class="row muted"><span id="hud-beaufort">—</span></div>
       </div>
       <div class="rose-legend">
-        <span><svg viewBox="-4 -4 8 8"><circle r="2.6" class="rose-ce"/></svg>ЦП — центр парусности</span>
-        <span><svg viewBox="-4 -4 8 8"><path d="M0,-3 L2.6,0 L0,3 L-2.6,0 Z" class="rose-clr"/></svg>ЦБС — центр бокового сопротивления</span>
-        <span><svg viewBox="-2 -31 20 10" class="rose-tend luff"><path d="M0,-29 A29,29 0 0,1 13.5,-25.7"/><path d="M17,-23.8 L12.1,-23 L14.9,-28.4 Z" class="head"/></svg>приводится</span>
-        <span><svg viewBox="-2 -31 20 10" class="rose-tend bear"><path d="M0,-29 A29,29 0 0,1 13.5,-25.7"/><path d="M17,-23.8 L12.1,-23 L14.9,-28.4 Z" class="head"/></svg>уваливается</span>
-        <span class="hint">стрелка у носа — куда пойдёт лодка, если отпустить руль</span>
+        <span><svg viewBox="-4 -4 8 8"><circle r="2.6" class="rose-ce"/></svg><span data-i18n="hud.legend.ce"></span></span>
+        <span><svg viewBox="-4 -4 8 8"><path d="M0,-3 L2.6,0 L0,3 L-2.6,0 Z" class="rose-clr"/></svg><span data-i18n="hud.legend.clr"></span></span>
+        <span><svg viewBox="-2 -31 20 10" class="rose-tend luff"><path d="M0,-29 A29,29 0 0,1 13.5,-25.7"/><path d="M17,-23.8 L12.1,-23 L14.9,-28.4 Z" class="head"/></svg><span data-i18n="hud.legend.luff"></span></span>
+        <span><svg viewBox="-2 -31 20 10" class="rose-tend bear"><path d="M0,-29 A29,29 0 0,1 13.5,-25.7"/><path d="M17,-23.8 L12.1,-23 L14.9,-28.4 Z" class="head"/></svg><span data-i18n="hud.legend.bear"></span></span>
+        <span class="hint" data-i18n="hud.legend.hint"></span>
       </div>
     </div>
 
     <div class="panel" id="hud-controls">
-      <div class="ctl kbd-only" id="ctl-rudder"><label>Руль <kbd data-key="ArrowLeft">←</kbd><kbd data-key="ArrowRight">→</kbd></label><div class="bar centered"><div class="fill" id="bar-rudder"></div><div class="mid"></div></div></div>
-      <div class="ctl telegraph" id="ctl-telegraph"><label><i class="ico" data-icon="assist"></i>Ход <kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd></label><div class="chips"><span class="chip" id="tg-0">стоп</span><span class="chip" id="tg-1">средний</span><span class="chip" id="tg-2">полный</span></div></div>
-      <div class="ctl manual" id="ctl-sheet"><label>Грота-шкот <kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> <em id="lbl-sheet">выбран</em></label><div class="bar"><div class="fill" id="bar-sheet"></div><div class="opt" id="opt-sheet"></div></div></div>
-      <div class="ctl manual" id="ctl-board"><label><i class="ico" data-icon="board"></i>Шверт <kbd data-key="KeyQ">Q</kbd><kbd data-key="KeyE">E</kbd> <em id="lbl-board"></em></label><div class="bar"><div class="fill" id="bar-board"></div><div class="opt" id="opt-board"></div></div></div>
-      <div class="ctl manual" id="ctl-crew"><label><i class="ico" data-icon="crew"></i>Экипаж <kbd data-key="KeyZ">Z</kbd><kbd data-key="KeyX">X</kbd><kbd data-key="KeyC">C</kbd></label><div class="bar centered crew"><div class="opt" id="opt-crew"></div><div class="marker" id="crew-marker"></div><div class="mid"></div></div></div>
-      <div class="ctl manual" id="ctl-reef"><label><i class="ico" data-icon="reef"></i>Рифы <kbd data-key="KeyR">R</kbd><kbd data-key="KeyF">F</kbd></label><div class="chips"><span class="chip" id="reef-0">полный</span><span class="chip" id="reef-1">1 риф</span><span class="chip" id="reef-2">2 рифа</span><span class="chip" id="reef-3">спущен</span></div></div>
+      <div class="ctl kbd-only" id="ctl-rudder"><label><span data-i18n="hud.rudder"></span><kbd data-key="ArrowLeft">←</kbd><kbd data-key="ArrowRight">→</kbd></label><div class="bar centered"><div class="fill" id="bar-rudder"></div><div class="mid"></div></div></div>
+      <div class="ctl telegraph" id="ctl-telegraph"><label><i class="ico" data-icon="assist"></i><span data-i18n="hud.telegraph"></span><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd></label><div class="chips"><span class="chip" id="tg-0" data-i18n="hud.tg.0"></span><span class="chip" id="tg-1" data-i18n="hud.tg.1"></span><span class="chip" id="tg-2" data-i18n="hud.tg.2"></span></div></div>
+      <div class="ctl manual" id="ctl-sheet"><label><span data-i18n="hud.sheet"></span><kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowDown">↓</kbd> <em id="lbl-sheet"></em></label><div class="bar"><div class="fill" id="bar-sheet"></div><div class="opt" id="opt-sheet"></div></div></div>
+      <div class="ctl manual" id="ctl-board"><label><i class="ico" data-icon="board"></i><span data-i18n="hud.board"></span><kbd data-key="KeyQ">Q</kbd><kbd data-key="KeyE">E</kbd> <em id="lbl-board"></em></label><div class="bar"><div class="fill" id="bar-board"></div><div class="opt" id="opt-board"></div></div></div>
+      <div class="ctl manual" id="ctl-crew"><label><i class="ico" data-icon="crew"></i><span data-i18n="hud.crew"></span><kbd data-key="KeyZ">Z</kbd><kbd data-key="KeyX">X</kbd><kbd data-key="KeyC">C</kbd></label><div class="bar centered crew"><div class="opt" id="opt-crew"></div><div class="marker" id="crew-marker"></div><div class="mid"></div></div></div>
+      <div class="ctl manual" id="ctl-reef"><label><i class="ico" data-icon="reef"></i><span data-i18n="hud.reefs"></span><kbd data-key="KeyR">R</kbd><kbd data-key="KeyF">F</kbd></label><div class="chips"><span class="chip" id="reef-0" data-i18n="hud.reef.0"></span><span class="chip" id="reef-1" data-i18n="hud.reef.1"></span><span class="chip" id="reef-2" data-i18n="hud.reef.2"></span><span class="chip" id="reef-3" data-i18n="hud.reef.3"></span></div></div>
       <div class="ctl pos"><span><span id="hud-pos">—</span><span id="hud-pos-tack"></span></span><b id="hud-pos-deg">0°</b></div>
-      <div class="ctl status"><span id="sail-status">Парус полощет</span></div>
+      <div class="ctl status"><span id="sail-status"></span></div>
     </div>
 
-    <div id="warnings"><div id="warn-list"></div><button id="btn-rescue" class="hidden">Вывести на глубину</button></div>
+    <div id="warnings"><div id="warn-list"></div><button id="btn-rescue" class="hidden" data-i18n="hud.rescue"></button></div>
     <div id="paused-chip" class="hidden">
-      <button id="btn-help-expand" title="Развернуть справку (H)">❚❚ Пауза</button>
-      <button id="btn-resume-chip" title="Продолжить (Space)" aria-label="Продолжить">▶</button>
+      <button id="btn-help-expand" data-i18n-title="pause.expandTitle">❚❚ <span data-i18n="pause.badge"></span></button>
+      <button id="btn-resume-chip" data-i18n-title="pause.resumeTitle" data-i18n-aria-label="pause.resume">▶</button>
     </div>
     <!-- колонка под кнопкой-облачком погоды, на всех устройствах -->
     <div id="side-btns">
       <button id="btn-fullscreen" class="ui-btn soft btn-fullscreen"></button>
-      <button id="btn-camera" class="ui-btn soft" title="Вид камеры (V)" aria-label="Вид камеры">🎥</button>
-      <button id="btn-pause" class="ui-btn soft" title="Пауза и справка (Space)" aria-label="Пауза и справка">❚❚</button>
-      <button id="btn-assist" class="ui-btn soft blink" data-icon="assist" title="Авто-матрос: всё, кроме руля (T)" aria-label="Авто-матрос" aria-pressed="false"></button>
-      <button id="btn-quests" class="ui-btn soft" data-icon="quests" title="Обучение: уроки и миссии (L)" aria-label="Обучение"></button>
-      <button id="btn-compass" class="ui-btn soft" data-icon="compass" title="Компас вокруг лодки: ветер и цель задания (K); долгое нажатие — подсказки" aria-label="Компас вокруг лодки" aria-pressed="true"></button>
+      <button id="btn-camera" class="ui-btn soft" data-i18n-title="side.cameraTitle" data-i18n-aria-label="side.camera">🎥</button>
+      <button id="btn-pause" class="ui-btn soft" data-i18n-title="side.pauseTitle" data-i18n-aria-label="side.pause">❚❚</button>
+      <button id="btn-assist" class="ui-btn soft blink" data-icon="assist" data-i18n-title="side.assistTitle" data-i18n-aria-label="side.assist" aria-pressed="false"></button>
+      <button id="btn-quests" class="ui-btn soft" data-icon="quests" data-i18n-title="side.questsTitle" data-i18n-aria-label="side.quests"></button>
+      <button id="btn-compass" class="ui-btn soft" data-icon="compass" data-i18n-title="side.compassTitle" data-i18n-aria-label="side.compass" aria-pressed="true"></button>
     </div>
     <!-- карточка обучающего квеста (src/ui/quest-ui.js) -->
     <div id="quest-countdown" class="hidden" aria-live="assertive"></div>
@@ -116,95 +116,95 @@
       <div class="qc-task" id="qc-task"></div>
       <div class="qc-bar"><div class="qc-fill" id="qc-progress"></div></div>
       <p class="qc-say" id="qc-say"></p>
-      <div class="qc-actions"><a id="qc-manual" href="manual.html" target="_blank" rel="noopener">Подробнее в учебнике</a><span class="qc-sp"></span><button id="qc-begin" class="hidden">Начать</button><button id="qc-exit" class="secondary">Выйти</button></div>
+      <div class="qc-actions"><a id="qc-manual" href="manual.html" target="_blank" rel="noopener" data-i18n="quest.manual"></a><span class="qc-sp"></span><button id="qc-begin" class="hidden" data-i18n="quest.begin"></button><button id="qc-exit" class="secondary" data-i18n="quest.exit"></button></div>
     </div>
   </div>
 
   <div id="help" class="overlay hidden">
     <div class="card">
-      <button class="close min" id="btn-help-min" title="Свернуть, оставаясь на паузе" aria-label="Свернуть">–</button>
-      <button class="close" id="btn-help-close" aria-label="Закрыть">✕</button>
-      <span class="badge">❚❚ Пауза</span>
-      <h2>Кэтбот</h2>
-      <p>Гафельный одномачтовый парусник Новой Англии: мачта в самом носу, один большой грот, широкий корпус, шверт и «амбарная дверь» вместо руля. Управляется так же, как настоящий.</p>
+      <button class="close min" id="btn-help-min" data-i18n-title="help.minTitle" data-i18n-aria-label="help.min">–</button>
+      <button class="close" id="btn-help-close" data-i18n-aria-label="ui.close">✕</button>
+      <span class="badge">❚❚ <span data-i18n="pause.badge"></span></span>
+      <h2 data-i18n="app.short"></h2>
+      <p data-i18n="help.intro"></p>
       <div class="cols">
         <div>
-          <h3>Управление</h3>
-          <p class="cam-now">Камера сейчас: <b id="hud-camera">орбита</b></p>
-          <h4>Клавиатура и мышь</h4>
+          <h3 data-i18n="help.controls"></h3>
+          <p class="cam-now"><span data-i18n="help.cameraNow"></span><b id="hud-camera"></b></p>
+          <h4 data-i18n="help.keyboard"></h4>
           <table>
-            <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td>руль (сам возвращается в ДП)</td></tr>
-            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></td><td>грота-шкот: выбрать / потравить</td></tr>
-            <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>шверт: поднять / опустить</td></tr>
-            <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td>взять риф / отдать риф; после 2 рифов — спустить парус</td></tr>
-            <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></td><td>рулевой: на шаг к левому борту / на другой борт / на шаг к правому борту (откренка ← банка ⇄ банка → откренка)</td></tr>
-            <tr><td><kbd>T</kbd></td><td>авто-матрос вкл/выкл: ведёт шкот, шверт, рифы и пересаживает рулевого — вам остаётся руль. <kbd>↑</kbd> <kbd>↓</kbd> тогда задают ход: стоп / средний / полный</td></tr>
-            <tr><td><kbd>V</kbd></td><td>вид камеры: орбита → за кормой → сверху → с палубы</td></tr>
-            <tr><td><kbd>K</kbd></td><td>компас вокруг лодки (ветер, в задании — цель) — вкл/выкл; долгое нажатие на кнопку — подсказки (курсы, галс, …)</td></tr>
-            <tr><td>мышь / колесо</td><td>обзор камерой / зум</td></tr>
-            <tr><td><kbd>Enter</kbd></td><td>поставить лодку после переворота</td></tr>
-            <tr><td><kbd>Space</kbd></td><td>пауза и эта справка</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></td><td data-i18n-html="help.kb.rudder"></td></tr>
+            <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>W</kbd> <kbd>S</kbd></td><td data-i18n-html="help.kb.sheet"></td></tr>
+            <tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td data-i18n-html="help.kb.board"></td></tr>
+            <tr><td><kbd>R</kbd> <kbd>F</kbd></td><td data-i18n-html="help.kb.reef"></td></tr>
+            <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd></td><td data-i18n-html="help.kb.crew"></td></tr>
+            <tr><td><kbd>T</kbd></td><td data-i18n-html="help.kb.assist"></td></tr>
+            <tr><td><kbd>V</kbd></td><td data-i18n-html="help.kb.camera"></td></tr>
+            <tr><td><kbd>K</kbd></td><td data-i18n-html="help.kb.compass"></td></tr>
+            <tr><td><span data-i18n="help.kb.mouse.what"></span></td><td data-i18n-html="help.kb.mouse"></td></tr>
+            <tr><td><kbd>Enter</kbd></td><td data-i18n-html="help.kb.righten"></td></tr>
+            <tr><td><kbd>Space</kbd></td><td data-i18n-html="help.kb.pause"></td></tr>
           </table>
-          <h4>Сенсорный экран</h4>
+          <h4 data-i18n="help.touch"></h4>
           <table>
-            <tr><td>слайдер «руль»</td><td>отклоните палец влево/вправо — руль перекладывается тем быстрее, чем дальше; отпустите — вернётся в ДП</td></tr>
-            <tr><td>слайдер «шкот»</td><td>вверх — выбрать, вниз — потравить</td></tr>
-            <tr><td><i class="ico" data-icon="board"></i> шверт ▲ ▼</td><td>держите, чтобы поднять / опустить</td></tr>
-            <tr><td><i class="ico" data-icon="reef"></i> риф + −</td><td>взять риф / отдать риф; после 2 рифов — спустить парус</td></tr>
-            <tr><td><i class="ico" data-icon="crew"></i> рулевой ◀ ⇄ ▶</td><td>на шаг к левому борту / на другой борт / на шаг к правому борту</td></tr>
-            <tr><td>🎥 ❚❚</td><td>вид камеры; пауза и эта справка</td></tr>
-            <tr><td><i class="ico" data-icon="assist"></i> авто-матрос</td><td>ведёт всё, кроме руля; слайдер «ход» вверх / вниз — прибавить / сбавить ход (стоп, средний, полный)</td></tr>
-            <tr><td>палец / щипок</td><td>обзор камерой / зум</td></tr>
+            <tr><td><span data-i18n="help.tc.rudder.what"></span></td><td data-i18n-html="help.tc.rudder"></td></tr>
+            <tr><td><span data-i18n="help.tc.sheet.what"></span></td><td data-i18n-html="help.tc.sheet"></td></tr>
+            <tr><td><i class="ico" data-icon="board"></i> <span data-i18n="help.tc.board.what"></span></td><td data-i18n-html="help.tc.board"></td></tr>
+            <tr><td><i class="ico" data-icon="reef"></i> <span data-i18n="help.tc.reef.what"></span></td><td data-i18n-html="help.tc.reef"></td></tr>
+            <tr><td><i class="ico" data-icon="crew"></i> <span data-i18n="help.tc.crew.what"></span></td><td data-i18n-html="help.tc.crew"></td></tr>
+            <tr><td>🎥 ❚❚</td><td data-i18n-html="help.tc.buttons"></td></tr>
+            <tr><td><i class="ico" data-icon="assist"></i> <span data-i18n="help.tc.assist.what"></span></td><td data-i18n-html="help.tc.assist"></td></tr>
+            <tr><td><span data-i18n="help.tc.gestures.what"></span></td><td data-i18n-html="help.tc.gestures"></td></tr>
           </table>
         </div>
         <div>
-          <h3>Как ходить под парусом</h3>
+          <h3 data-i18n="help.howTo"></h3>
           <ul>
-            <li><b>Бейдевинд</b> (острый курс, 25–60° к ветру, лучше всего 30–40°): шкот выбран почти полностью, шверт опущен, экипаж на наветренном борту. Острее 20° парус заполощет. Встали носом к ветру — потравите шкот и держите руль в обратную сторону: лодка пятится, нос отходит.</li>
-            <li><b>Галфвинд и бакштаг</b>: травите шкот, пока парус не начнёт полоскать у мачты, и чуть выберите обратно.</li>
-            <li><b>Фордевинд</b>: шкот травится полностью, шверт можно поднять. Осторожно — если ветер перейдёт через корму, гик перелетит на другой борт с ударом.</li>
-            <li><b>Крен</b>: пересаживайтесь на наветренный борт, травите шкот в порывах, берите рифы. Крен выше 50° — вода в кокпите, дальше — переворот.</li>
-            <li><b>Шверт</b>: поднятый шверт резко увеличивает дрейф на острых курсах, зато уменьшает сопротивление по ветру.</li>
-            <li>Кэтбот при крене сильно <b>приводится к ветру</b> — держите руль.</li>
+            <li data-i18n-html="help.tip.close"></li>
+            <li data-i18n-html="help.tip.reach"></li>
+            <li data-i18n-html="help.tip.run"></li>
+            <li data-i18n-html="help.tip.heel"></li>
+            <li data-i18n-html="help.tip.board"></li>
+            <li data-i18n-html="help.tip.weather"></li>
           </ul>
-          <p class="manual-link"><a href="manual.html" target="_blank" rel="noopener">Подробный учебник: термины, схемы, повороты →</a></p>
-          <p class="manual-link"><a href="#" id="help-quests">Обучение: уроки «Школы шкипера» и миссии<span class="kbd-only"> (L)</span> →</a></p>
+          <p class="manual-link"><a href="manual.html" target="_blank" rel="noopener" id="help-manual" data-i18n="help.manual"></a></p>
+          <p class="manual-link"><a href="#" id="help-quests"><span data-i18n="help.quests"></span><span class="kbd-only"> (L)</span> →</a></p>
         </div>
       </div>
       <!-- сохранение мира и обучения (src/save.js, main.js) -->
       <div class="save-row">
         <span id="save-status" class="save-status"></span>
-        <button id="btn-save-download" class="secondary" title="Скачать файл с положением лодки, погодой и прогрессом обучения">Скачать сохранение</button>
-        <button id="btn-save-load" class="secondary" title="Загрузить сохранение из файла (игра перезапустится)">Загрузить…</button>
-        <button id="btn-save-clear" class="secondary danger" title="Начать заново: лодка на старт, обучение сбрасывается">Удалить прогресс</button>
+        <button id="btn-save-download" class="secondary" data-i18n-title="save.downloadTitle" data-i18n="save.download"></button>
+        <button id="btn-save-load" class="secondary" data-i18n-title="save.loadTitle" data-i18n="save.load"></button>
+        <button id="btn-save-clear" class="secondary danger" data-i18n-title="save.clearTitle" data-i18n="save.clear"></button>
         <input type="file" id="save-file" accept=".json,application/json" hidden>
       </div>
-      <div class="actions"><button id="btn-logs" class="secondary" title="Лог игры — пригодится, если что-то сломалось">Логи</button><button id="btn-resume">▶ Продолжить <kbd class="kbd-only">Space</kbd></button></div>
+      <div class="actions"><button id="btn-logs" class="secondary" data-i18n-title="pause.logsTitle" data-i18n="pause.logs"></button><button id="btn-resume">▶ <span data-i18n="pause.resume"></span> <kbd class="kbd-only">Space</kbd></button></div>
     </div>
   </div>
 
   <!-- меню обучения: курс и миссии (src/ui/quest-ui.js) -->
   <div id="quests" class="overlay hidden">
     <div class="card quests-card">
-      <button class="close" id="btn-quests-close" aria-label="Закрыть">✕</button>
-      <span class="badge">Обучение</span>
-      <h2>Школа шкипера</h2>
-      <div class="q-tabs" role="tablist"><button role="tab" data-tab="course" class="on">Курс</button><button role="tab" data-tab="missions">Миссии</button></div>
-      <p class="q-hint" id="q-hint-course">Уроки по порядку: следующий откроется, когда пройдёте предыдущий. Перед уроком лодку перенесут к его старту.</p>
-      <p class="q-hint hidden" id="q-hint-missions">До места миссии плывите сами: стрелка на компасе покажет путь. Ветер — как в мире.</p>
+      <button class="close" id="btn-quests-close" data-i18n-aria-label="ui.close">✕</button>
+      <span class="badge" data-i18n="side.quests"></span>
+      <h2 data-i18n="quests.school"></h2>
+      <div class="q-tabs" role="tablist"><button role="tab" data-tab="course" class="on" data-i18n="quests.tabCourse"></button><button role="tab" data-tab="missions" data-i18n="quests.tabMissions"></button></div>
+      <p class="q-hint" id="q-hint-course" data-i18n="quests.hintCourse"></p>
+      <p class="q-hint hidden" id="q-hint-missions" data-i18n="quests.hintMissions"></p>
       <ol class="q-list" id="q-course"></ol>
       <ul class="q-list hidden" id="q-missions"></ul>
-      <p class="muted">Прогресс хранится в этом браузере. <button class="link" id="btn-quests-reset">Сбросить прогресс</button></p>
+      <p class="muted"><span data-i18n="quests.stored"></span><button class="link" id="btn-quests-reset" data-i18n="quests.reset"></button></p>
     </div>
   </div>
 
   <!-- брифинг квеста: HTML-фрагмент из src/tutorial/dialogs/, игра на паузе (src/ui/quest-ui.js) -->
   <div id="quest-brief" class="overlay hidden">
     <div class="card brief-card">
-      <button class="close" id="qb-close" aria-label="Закрыть">✕</button>
+      <button class="close" id="qb-close" data-i18n-aria-label="ui.close">✕</button>
       <span class="badge" id="qb-badge"></span>
       <div class="brief-body" id="qb-body"></div>
-      <div class="actions"><button id="qb-ok">Продолжить ▶ <kbd class="kbd-only">Space</kbd></button></div>
+      <div class="actions"><button id="qb-ok"><span data-i18n="pause.resume"></span> ▶ <kbd class="kbd-only">Space</kbd></button></div>
     </div>
   </div>
 
@@ -220,17 +220,17 @@
 
   <div id="capsize" class="overlay hidden">
     <div class="card small">
-      <h2>Лодка перевернулась!</h2>
-      <p id="capsize-text">Слишком много парусов для такого ветра.</p>
-      <button id="btn-righten">Поставить лодку <kbd class="kbd-only">Enter</kbd></button>
+      <h2 data-i18n="capsize.title"></h2>
+      <p id="capsize-text"></p>
+      <button id="btn-righten"><span data-i18n="capsize.righten"></span> <kbd class="kbd-only">Enter</kbd></button>
     </div>
   </div>
 
   <div id="rotate" class="overlay">
     <div class="card small">
       <svg class="rotate-ico" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="22" y="8" width="22" height="40" rx="4"/><path d="M30 42h6"/><path d="M12 30a20 20 0 0 0 10 17"/><path d="M12 39v-9h9"/></svg>
-      <h2>Поверните телефон</h2>
-      <p>Кэтбот на телефоне играется только в вертикальной ориентации.</p>
+      <h2 data-i18n="rotate.title"></h2>
+      <p data-i18n="rotate.text"></p>
     </div>
   </div>
 
@@ -250,9 +250,9 @@
         </svg>
         <div class="ld-l ld-boom"><svg viewBox="-60 -60 120 120"><line x1="0" y1="-15.6" x2="0" y2="16.3" class="rose-boom"/><circle cx="0" cy="-15.6" r="2" class="rose-mast"/></svg></div>
       </div>
-      <h1>Кэтбот</h1>
+      <h1 data-i18n="app.short">Кэтбот</h1>
       <div class="bar"><div class="fill" id="loading-fill"></div></div>
-      <div id="loading-step">Загрузка модулей…</div>
+      <div id="loading-step" data-i18n="load.modules">Загрузка модулей…</div>
       <ol id="loading-log"></ol>
     </div>
   </div>
