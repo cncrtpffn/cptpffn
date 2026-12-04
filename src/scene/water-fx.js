@@ -1,5 +1,6 @@
 import { SHORE_DAMP } from './shore-map.js';
 import { SHELTER } from '../physics/shelter.js';
+import { H_PER_AMP } from '../physics/waves.js';
 
 // GLSL-фрагменты: шум (небо, облака, прибой), гашение волн и прибой у берега, кильватер (вода).
 
@@ -54,6 +55,8 @@ export function breakCapGlsl(p = SHELTER) {
 // uShelterRt — (windMix, selMean, dS, enabled + 2·overlay), uTrainSel — селекторы систем волн (waves.trainSel).
 // Границы поля — константами. shelterAt — сырая выборка RGBA (вне поля и выключено — нейтральные значения),
 // shelterWave — множитель компоненты i (система i >> 3), shelterWind — множитель ветра.
+// shelterCap(a2, p) — мелководье и обрушение (breakCap) по Σ(a·m)² = a2 и глубине карты берега (нужен
+// SHORE_DAMP_GLSL раньше); укрытие выключено — прежнее гашение shoreDampAt.
 export function shelterGlsl(field) {
   const P = field.params, b = field.bounds.map((v) => v.toFixed(3)), n = (1 / P.capeMax).toFixed(4);
   return `
@@ -65,6 +68,14 @@ export function shelterGlsl(field) {
   }
   float shelterWave(vec4 s, int i) { return mix(s.g, s.a, uTrainSel[i >> 3]); }
   float shelterWind(vec4 s) { return mix(s.r, s.b, uShelterRt.x) * ${P.capeMax.toFixed(4)}; }
+  ${breakCapGlsl(P)}
+  float shelterCap(float a2, vec2 p) {
+    if (mod(uShelterRt.w, 2.0) < 0.5) return shoreDampAt(p);
+    vec2 uv = (p - uShoreBounds.xy) / uShoreBounds.zw;
+    float d = (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) ? uShoreDepth : texture2D(uShoreTex, uv).g * uShoreDepth;
+    if (d >= uShoreDepth - 0.05) d = 1e4;
+    return breakCap(${H_PER_AMP.toFixed(4)} * sqrt(a2), d, uShelterRt.z);
+  }
 `;
 }
 

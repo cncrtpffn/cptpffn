@@ -106,7 +106,8 @@ export function createParticles({ scale = 1, maxDrops = 1500, maxMist = 1200 } =
     const t0 = performance.now();
     if (dt > 0) {
       const w = wind.vector();
-      const top = waves.maxAmplitude();
+      // на мели волна выше на shoalGain (мелководье, src/physics/shelter.js)
+      const top = waves.maxAmplitude() * (waves.field ? 1 + waves.field.params.shoalGain : 1);
       // капля гибнет, уйдя под воду; heightAt дорог, поэтому сначала дешёвая проверка
       drop.step(dt, w.x, w.z, (i) => drop.vy[i] < 0 && drop.py[i] < top && drop.py[i] < waves.heightAt(drop.px[i], drop.pz[i]) - 0.05);
       mist.step(dt, w.x, w.z, null);

@@ -70,13 +70,17 @@ export function createShoreSpray(particles, shoreMap) {
       cursor = (cursor + 1) % near.length;
       const i = near[cursor];
       const px = S.x[i] + S.nx[i] * PROBE, pz = S.z[i] + S.nz[i] * PROBE;
+      // волнение у этого берега: укрытый рельефом берег тих, как при слабом волнении
+      const seaHere = waves.field ? smooth(0.3, 1.2, waves.sigHeight * waves.scaleAt(px, pz)) : sea;
+      if (seaHere <= 0) continue;
       const h = waves.heightAt(px, pz);
       // гребень: подъём воды через порог; порог — доля амплитуды с учётом гашения у берега
-      const thr = 0.3 * amp * shoreDamp(shoreMap.depthAt(px, pz));
+      // (с полем укрытия — мелководье и обрушение, waves.dampAt)
+      const thr = 0.3 * amp * (waves.field ? waves.dampAt(px, pz) : shoreDamp(shoreMap.depthAt(px, pz)));
       const fresh = time - seen[i] < STALE;
       if (fresh && prevH[i] < thr && h >= thr && time >= ready[i]) {
         const ww = -(S.nx[i] * wx + S.nz[i] * wz);
-        burst(i, h, amount * sea * ww, amp);
+        burst(i, h, amount * seaHere * ww, amp);
         ready[i] = time + COOLDOWN;
       }
       prevH[i] = h;

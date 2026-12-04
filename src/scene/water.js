@@ -63,13 +63,13 @@ const waveNormalGlsl = (sh) => `
   vec3 waterN;
   float rippleMod;
   {
-    float fw = length(fwidth(vWaveP));${sh ? ' vec4 shs = shelterAt(vWaveP);' : ''}
+    float fw = length(fwidth(vWaveP));${sh ? ' vec4 shs = shelterAt(vWaveP); float shH = 0.0;' : ''}
     vec3 nd = vec3(0.0);
     float hs = 0.0, asum = 0.0, ak = 0.0; vec2 gs = vec2(0.0);
     float kMod = 6.2831853 / max(uRippleModMin, 1e-3);
     for (int i = 0; i < ${MAX_COMP}; i++) {
-      if (i >= uWaveCount) break;
-      float fade = 1.0 - smoothstep(1.0, 3.0, uWave[i].z * fw)${sh ? ' * shelterWave(shs, i)' : ''};
+      if (i >= uWaveCount) break;${sh ? ' float shm = shelterWave(shs, i); shH += uWaveAQ[i].x * uWaveAQ[i].x * shm * shm;' : ''}
+      float fade = 1.0 - smoothstep(1.0, 3.0, uWave[i].z * fw)${sh ? ' * shm' : ''};
       float wa = uWave[i].z * uWaveAQ[i].x * fade;
       if (wa == 0.0) continue;
       float th = uWave[i].z * dot(uWave[i].xy, vWaveP) - uWave[i].w;
@@ -82,7 +82,7 @@ const waveNormalGlsl = (sh) => `
         gs += uWave[i].xy * wa * c; ak += wa;
       }
     }
-    nd *= shoreDampAt(vWaveP);
+    nd *= ${sh ? 'shelterCap(shH, vWaveP)' : 'shoreDampAt(vWaveP)'};
     float hn = asum > 1e-5 ? hs / asum : 0.0;
     float sn = ak > 1e-5 ? dot(gs, uRippleDir) / ak : 0.0;
     float rt = clamp(0.5 + 0.5 * (uRippleModH * hn + (1.0 - uRippleModH) * sn), 0.0, 1.0);
@@ -305,21 +305,21 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
         float edge = 1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(wp.xz - uCenter));
         // у берега волны затухают по глубине (как waves.damp на CPU): не выходят пластами на пляж
-        edge *= shoreDampAt(wp.xz);${shelter ? ' vec4 shs = shelterAt(wp.xz);' : ''}
+        ${shelter ? 'vec4 shs = shelterAt(wp.xz); float shH = 0.0;' : 'edge *= shoreDampAt(wp.xz);'}
         vec3 disp = vec3(0.0); vec3 nd = vec3(0.0);
         for (int i = 0; i < ${MAX_COMP}; i++) {
-          if (i >= uWaveCount) break;
+          if (i >= uWaveCount) break;${shelter ? ' float shm = shelterWave(shs, i); shH += uWaveAQ[i].x * uWaveAQ[i].x * shm * shm;' : ''}
           float th = uWave[i].z * dot(uWave[i].xy, wp.xz) - uWave[i].w;
           float c = cos(th), s = sin(th);
           // волны короче ~2 местных ячеек сетка не передаёт (Найквист: λ = 2·шаг) — вершины ловят их
           // вразнобой и гребень зубчатый. В геометрии они гаснут, в свете остаются (нормаль по пикселю)
-          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * aCell / 3.14159265))${shelter ? ' * shelterWave(shs, i)' : ''};
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * aCell / 3.14159265))${shelter ? ' * shm' : ''};
           float wa = uWave[i].z * a;
           disp.xz += uWaveAQ[i].y * a * uWave[i].xy * c;
           disp.y += a * s;
           nd.xz += uWave[i].xy * wa * c;
           nd.y += uWaveAQ[i].y * wa * s;
-        }
+        }${shelter ? ' edge *= shelterCap(shH, wp.xz);' : ''}
         // сетка только сдвигается, так что нормаль в объекте = мировая
         vec3 objectNormal = normalize(vec3(-nd.x * edge, 1.0 - nd.y * edge, -nd.z * edge));
         vWaveP = wp.xz;`)
@@ -486,7 +486,8 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     uniforms.uWaveCount.value = w.count;
     if (shelter) {
       if (shelter.version !== shelterVersion) { shelterVersion = shelter.version; shelterTex.needsUpdate = true; }
-      uniforms.uShelterRt.value.set(shelter.windMix, w.selMean, 0, (shelter.enabled ? 1 : 0) + 2 * shelter.overlay);
+      const P = shelter.params, dS = Math.min(P.shoalMax, Math.max(P.shoalMin, P.shoalLambda * w.lambdaDom));
+      uniforms.uShelterRt.value.set(shelter.windMix, w.selMean, dS, (shelter.enabled ? 1 : 0) + 2 * shelter.overlay);
       uniforms.uTrainSel.value.fromArray(w.trainSel);
     }
     for (let i = 0; i < MAX_COMP; i++) {
@@ -571,16 +572,16 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         float u = min(1.0, max(o.x, o.y) / uRadius), f = uWaterGrid.y, m = 1.0;
         for (int k = 0; k < 4; k++) m -= (f * m + (1.0 - f) * m * m * m - u) / (f + 3.0 * (1.0 - f) * m * m);
         float cellW = uWaterGrid.x * (f + 3.0 * (1.0 - f) * m * m);
-        float edge = (1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(p - uCenter))) * shoreDampAt(p) * uSurfaceOn;${shelter ? ' vec4 shs = shelterAt(p);' : ''}
+        float edge = (1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(p - uCenter)))${shelter ? '' : ' * shoreDampAt(p)'} * uSurfaceOn;${shelter ? ' vec4 shs = shelterAt(p); float shH = 0.0;' : ''}
         vec3 disp = vec3(0.0);
         for (int i = 0; i < ${MAX_COMP}; i++) {
-          if (i >= uWaveCount) break;
+          if (i >= uWaveCount) break;${shelter ? ' float shm = shelterWave(shs, i); shH += uWaveAQ[i].x * uWaveAQ[i].x * shm * shm;' : ''}
           float th = uWave[i].z * dot(uWave[i].xy, p) - uWave[i].w;
-          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * cellW / 3.14159265))${shelter ? ' * shelterWave(shs, i)' : ''};
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * cellW / 3.14159265))${shelter ? ' * shm' : ''};
           disp.xz += uWaveAQ[i].y * a * uWave[i].xy * cos(th);
           disp.y += a * sin(th);
         }
-        return disp * edge;
+        return disp * edge${shelter ? ' * shelterCap(shH, p)' : ''};
       }`,
   };
 

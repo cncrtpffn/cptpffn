@@ -1,5 +1,6 @@
 import { G, DEG, SEA } from '../config.js';
 import { wrapPi } from './wind.js';
+import { breakCap } from './shelter.js';
 
 const N = 8;                 // компонент в одной системе волн (номер системы компоненты — i >> 3, так же в шейдере)
 const MAX_TRAINS = 4;        // всего систем (одна из них может догасать при переполнении)
@@ -12,6 +13,8 @@ export const MAX_COMP = N * MAX_TRAINS;
 const LAMBDA_MIN = 0.15;
 const LAMBDA_JITTER = 0.08;
 const AMP_ENERGY = 0.4349;
+// значимая высота по амплитудам компонент: H = H_PER_AMP·√Σa² (a = h/2·доля, Σ доль² = AMP_ENERGY)
+export const H_PER_AMP = 2 / Math.sqrt(AMP_ENERGY);
 const SPREAD_LONG = 6;       // °, разброс направления у самой длинной компоненты
 const SPREAD_SHORT = 35;     // °, у самой короткой
 
@@ -46,6 +49,10 @@ export class Waves {
     this.field = null;
     this.trainSel = new Float32Array(MAX_TRAINS); // селекторы систем по порядку this.trains (униформа uTrainSel)
     this.selMean = 0;                             // селектор, взвешенный по энергии (пена, рябь)
+    this.lambdaDom = 12;                          // длина волны самой высокой системы: глубина роста на мели
+    // глубина по карте берега (м, до shoreMaxDepth): с полем вместо damp — мелководье и обрушение (breakCap)
+    this.shoreDepth = null;
+    this.shoreMaxDepth = 4;
     this._s4 = [0, 0, 0, 0];
     this.targetLambda = 12;
     this.windDir = 0;
@@ -195,7 +202,11 @@ export class Waves {
     this.sigHeight = Math.sqrt(e);
     let sm = 0;
     this.trainSel.fill(0);
-    this.trains.forEach((t, n) => { this.trainSel[n] = t.sel; sm += t.h * t.h * t.sel; });
+    let hMax = -1;
+    this.trains.forEach((t, n) => {
+      this.trainSel[n] = t.sel; sm += t.h * t.h * t.sel;
+      if (t.h > hMax) { hMax = t.h; this.lambdaDom = t.lambda; }
+    });
     this.selMean = e > 1e-9 ? sm / e : (this.trains.length ? this.trains[this.trains.length - 1].sel : 0);
     let j = 0;
     for (const t of this.trains) {
@@ -285,21 +296,38 @@ export class Waves {
     return out;
   }
 
-  // То же с укрытием: компонента системы n умножается на mix(волна A, волна B, селектор n) в точке
+  // То же с укрытием: компонента системы n умножается на mix(волна A, волна B, селектор n) в точке,
+  // всё смещение — на мелководье и обрушение по местной высоте (breakCap) вместо damp
   _dispField(px, pz, out) {
     const s = this.field.waveAt(px, pz, this._s4), sel = this.trainSel;
-    let dx = 0, dz = 0, y = 0;
+    let dx = 0, dz = 0, y = 0, a2 = 0;
     for (let i = 0; i < this.count; i++) {
       const m = s[0] + (s[1] - s[0]) * sel[i >> 3];
+      a2 += this.amp[i] * this.amp[i] * m * m;
       const th = this.k[i] * (this.dirX[i] * px + this.dirZ[i] * pz) - this.phase[i];
       const c = Math.cos(th) * m, sn = Math.sin(th) * m;
       dx += this.q[i] * this.amp[i] * this.dirX[i] * c;
       dz += this.q[i] * this.amp[i] * this.dirZ[i] * c;
       y += this.amp[i] * sn;
     }
-    const d = this.damp ? this.damp(px, pz) : 1;
+    const d = this._cap(px, pz, a2);
     out.dx = dx * d; out.dz = dz * d; out.y = y * d;
     return out;
+  }
+
+  // множитель мелководья и обрушения при Σ(a·m)² = a2; без карты берега — damp
+  _cap(x, z, a2) {
+    if (!this.shoreDepth) return this.damp ? this.damp(x, z) : 1;
+    return breakCap(H_PER_AMP * Math.sqrt(a2), this.shoreDepth(x, z), this.lambdaDom, this.shoreMaxDepth, this.field.params);
+  }
+
+  // множитель смещения у берега в точке: с полем — breakCap, иначе damp (порог брызг прибоя)
+  dampAt(x, z) {
+    if (!this.field || !this.field.enabled) return this.damp ? this.damp(x, z) : 1;
+    const s = this.field.waveAt(x, z, this._s4);
+    let a2 = 0;
+    for (let i = 0; i < this.count; i++) { const m = s[0] + (s[1] - s[0]) * this.trainSel[i >> 3]; a2 += this.amp[i] * this.amp[i] * m * m; }
+    return this._cap(x, z, a2);
   }
 
   // Высота поверхности в мировой точке (x, z) с обратной итерацией смещения.
@@ -327,10 +355,18 @@ export class Waves {
   // Считается в точке параметризации, без обратной итерации: для брызг точности хватает.
   steepAt(x, z) {
     let s = 0;
-    const f = this.field && this.field.enabled ? this.field.waveAt(x, z, this._s4) : null;
+    if (this.field && this.field.enabled) {
+      const f = this.field.waveAt(x, z, this._s4);
+      let a2 = 0;
+      for (let i = 0; i < this.count; i++) {
+        const m = f[0] + (f[1] - f[0]) * this.trainSel[i >> 3];
+        a2 += this.amp[i] * this.amp[i] * m * m;
+        s += m * this.k[i] * this.amp[i] * Math.sin(this.k[i] * (this.dirX[i] * x + this.dirZ[i] * z) - this.phase[i]);
+      }
+      return s * this._cap(x, z, a2);
+    }
     for (let i = 0; i < this.count; i++) {
-      const m = f ? f[0] + (f[1] - f[0]) * this.trainSel[i >> 3] : 1;
-      s += m * this.k[i] * this.amp[i] * Math.sin(this.k[i] * (this.dirX[i] * x + this.dirZ[i] * z) - this.phase[i]);
+      s += this.k[i] * this.amp[i] * Math.sin(this.k[i] * (this.dirX[i] * x + this.dirZ[i] * z) - this.phase[i]);
     }
     return s * (this.damp ? this.damp(x, z) : 1);
   }

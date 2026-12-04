@@ -207,6 +207,8 @@ const shelter = shelterOn
   ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) })), () => null)
   : null;
 waves.field = shelter;
+// с полем у берега вместо гашения shoreDamp — мелководье и обрушение по местной высоте (breakCap)
+if (shelter) { waves.shoreDepth = shoreMap.depthAt; waves.shoreMaxDepth = shoreMap.maxDepth; }
 loading.step('water');
 await loading.frame();
 const wake = critical('wake', t('feat.wake'), () => createWake());
