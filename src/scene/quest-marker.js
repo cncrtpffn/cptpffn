@@ -25,10 +25,13 @@ export function createQuestMarker(scene) {
   scene.add(group);
   const ringGeo = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
   const beamGeo = new THREE.CylinderGeometry(0.27, 0.27, 1, 8, 1, true).translate(0, 0.5, 0);
-  const mat = (opacity) => new THREE.MeshBasicMaterial({ color: COLOR, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  // кольцо и стрелка плоские — один проход (прозрачный DoubleSide иначе рисуется дважды и с needsUpdate);
+  // столбу-цилиндру два прохода нужны: задняя стенка под передней
+  const mat = (opacity, flat = true) => new THREE.MeshBasicMaterial({ color: COLOR, transparent: true, opacity, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: flat });
   const slots = [];
   for (let i = 0; i < SLOTS; i++) {
-    const ring = new THREE.Mesh(ringGeo, mat(0.8)), beam = new THREE.Mesh(beamGeo, mat(0.35));
+    const ring = new THREE.Mesh(ringGeo, mat(0.8)), beam = new THREE.Mesh(beamGeo, mat(0.35, false));
     ring.renderOrder = beam.renderOrder = 2;
     group.add(ring, beam);
     slots.push({ ring, beam });

@@ -7,6 +7,8 @@ import { createAssist } from './physics/assist.js';
 import { createTrimAdvisor } from './physics/trim.js';
 import { createWater } from './scene/water.js';
 import { createPlanarReflection, markReflected } from './scene/planar-reflection.js';
+import { attachShadowCasters } from './scene/shadow-casters.js';
+import { freezeStatic } from './scene/merge-static.js';
 import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
@@ -178,6 +180,12 @@ world.piers.forEach((p, i) => obstacles.addBox({ id: `pier-${i}`, ...p, kind: 'p
 const env = critical('env', t('feat.env'), () => createEnvironment(scene, { ...SCENE, timeOfDay: START.timeOfDay, shadowSize: isTouchDevice() ? 1024 : 4096,
   buoys: buoyDefs, shadowRange: isTouchDevice() ? 70 : 120 }));
 scene.add(world.group);
+// в карту теней — двойники посёлков и растительности, а не целые меши (src/scene/shadow-casters.js)
+attachShadowCasters(renderer, world.shadow);
+// мир после постройки не двигается: матрицы считаются один раз, а не в каждом кадре. Сцена тоже неподвижна;
+// с matrixAutoUpdate она каждый кадр заставляла бы пересчитать матрицы всех потомков, и мира тоже
+freezeStatic(world.group);
+scene.matrixAutoUpdate = false;
 // ?sea=1 — стенд «только море» для замера цены суши; физика, мели и буи остаются
 if (P.sea) world.group.visible = false;
 console.log(world.summary());

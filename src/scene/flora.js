@@ -28,7 +28,8 @@ export function mat(x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, rx = 0, ry = 
 }
 
 export class PropBatch {
-  constructor() { this.pos = []; this.col = []; }
+  // flat — пары [начало, конец) вершин деталей, лежащих на земле (addFlat)
+  constructor() { this.pos = []; this.col = []; this.flat = []; }
 
   // geo — любая BufferGeometry; color — hex/Color; m — матрица в СК батча; faceJitter — разброс цвета по граням.
   add(geo, color, m, rng = null, faceJitter = 0) {
@@ -43,6 +44,14 @@ export class PropBatch {
       this.pos.push(v.x, v.y, v.z);
       this.col.push(c.r, c.g, c.b);
     }
+  }
+
+  // деталь лицом вверх, лежащая на земле (полоса дороги): в карту теней (там рисуются задние грани) она не попадает,
+  // двойники тени её пропускают (settlements.js)
+  addFlat(geo, color, m, rng = null, faceJitter = 0) {
+    const a = this.pos.length / 3;
+    this.add(geo, color, m, rng, faceJitter);
+    this.flat.push(a, this.pos.length / 3);
   }
 
   toMesh(material) {

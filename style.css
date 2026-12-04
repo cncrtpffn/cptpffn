@@ -223,6 +223,9 @@ body.touch #hud-controls kbd { display: none; }
 /* ---------- тач-управление ---------- */
 #c, #touch-ui { touch-action: none; }
 body.touch { --edge: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* без размытия под плашками: под ними canvas, он меняется каждый кадр, и браузер каждый кадр заново размывает
+   эти области — на слабых телефонах это заметная доля GPU. Плашка и так непрозрачна на 86 % */
+body.touch .panel, body.touch .ui-btn.soft, body.touch .lil-gui.root.closed > .title { backdrop-filter: none; }
 #touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .t-left, .t-right { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
 .t-left { --t-w: min(46vw, 320px); left: max(12px, env(safe-area-inset-left)); flex-direction: column; align-items: flex-start; }

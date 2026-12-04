@@ -201,8 +201,10 @@ export function createBoatCompass(scene) {
   group.name = 'boat-compass';
   group.visible = false;
   scene.add(group);
+  // всё плоское: прозрачный DoubleSide three иначе рисует в два прохода (задние грани, потом передние),
+  // перекидывая side с needsUpdate, — и каждый кадр заново подбирает программу шейдера
   const mat = (opts) => new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     // где видна лодка — не рисовать (markBoatStencil)
     stencilWrite: true, stencilRef: BOAT_BIT, stencilFuncMask: BOAT_BIT, stencilWriteMask: 0, stencilFunc: THREE.NotEqualStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,

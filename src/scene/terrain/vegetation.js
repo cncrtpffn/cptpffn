@@ -3,6 +3,7 @@ import { MAT } from './heightfield.js';
 import { PropBatch, propMaterial, addTree, addBush, addGrass, addRock, mat, LEAF_COLORS, TRUNK_COLORS } from '../flora.js';
 import { mulberry32 } from './noise.js';
 import { ZONES } from './biomes.js';
+import { casterGroup } from '../shadow-casters.js';
 
 // Растительность и камни по зонам и влажности (шаг 3 карты «Архипелаг»).
 // Расстановка: сетка 4 м со сдвигом точки в клетке; в клетке независимо пробуются дерево, куст, трава, камень
@@ -10,7 +11,7 @@ import { ZONES } from './biomes.js';
 // Занятые постройками и дорогами клетки (occ) пропускаются.
 // Рендер: InstancedMesh на вид × вариант в ячейке cell×cell м; разброс — поворот, масштаб, instanceColor.
 // LOD по ячейкам: вблизи полная модель, дальше упрощённая (low), за far вид не рисуется.
-// update(camera.position, lod) — переключение, звать перед рендером.
+// update(camera.position, lod) — переключение, звать перед рендером; shadow — двойники тени (shadow-casters.js).
 
 // вид: full — модель в PropBatch (rng — вариант), low — упрощённая, near/far — дальности LOD (м), shadow — тень
 const sub = (b, color, geo, m) => b.add(geo, color, m);
@@ -198,6 +199,67 @@ export function buildVegetation(hf, bio, occ, { density = 1, cell = 300, seed = 
     group.add(cg);
   });
 
+  // двойники тени (src/scene/shadow-casters.js): на вид × вариант с тенью — InstancedMesh на все экземпляры карты.
+  // В карту теней идут те, чья сфера проецируется в её квадрат с запасом PAD м. Выборка пересобирается, когда
+  // квадрат сдвинулся больше чем на PAD / 2 или солнце повернулось больше чем на 1.5°: точки у квадрата (до ~200 м
+  // от его центра по лучу) уходят при этом вбок не дальше PAD
+  const casters = casterGroup('растительность: тени');
+  group.add(casters);
+  const pool = new Map(); // вид:вариант → его корзины по ячейкам
+  cells.forEach((bins) => { for (const key in bins) if (KINDS[bins[key].id].shadow) (pool.get(key) ?? pool.set(key, []).get(key)).push(bins[key]); });
+  const _p = new THREE.Vector3();
+  const sel = [...pool.values()].map((bins) => {
+    const { id, v } = bins[0], geo = protos[id].full[v], cnt = bins.reduce((a, b) => a + b.c.length / 3, 0);
+    const all = new Float32Array(cnt * 16), ctr = new Float32Array(cnt * 3), rad = new Float32Array(cnt);
+    let o = 0;
+    for (const b of bins) { all.set(b.m, o); o += b.m.length; }
+    geo.computeBoundingSphere();
+    for (let i = 0; i < cnt; i++) {
+      m4.fromArray(all, i * 16);
+      _p.copy(geo.boundingSphere.center).applyMatrix4(m4).toArray(ctr, i * 3);
+      rad[i] = geo.boundingSphere.radius * m4.getMaxScaleOnAxis();
+    }
+    const mesh = new THREE.InstancedMesh(geo, material, cnt);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = true;
+    mesh.frustumCulled = false; // выборка своя, а сфера three по всем экземплярам — на всю карту
+    mesh.count = 0;
+    casters.add(mesh);
+    return { mesh, all, ctr, rad, cnt };
+  });
+  const PAD = 16, TURN = Math.cos(THREE.MathUtils.degToRad(1.5));
+  const last = { c: new THREE.Vector3(Infinity, 0, 0), d: new THREE.Vector3(), w: 0, h: 0 };
+  const _c = new THREE.Vector3(), _d = new THREE.Vector3();
+  function shadowUpdate(light) {
+    const sc = light.shadow.camera;
+    _c.setFromMatrixPosition(light.target.matrixWorld);
+    _d.setFromMatrixPosition(light.matrixWorld).sub(_c).normalize();
+    if (_c.distanceToSquared(last.c) < (PAD / 2) ** 2 && _d.dot(last.d) > TURN && sc.right === last.w && sc.top === last.h) return;
+    last.c.copy(_c); last.d.copy(_d); last.w = sc.right; last.h = sc.top;
+    light.shadow.updateMatrices(light); // те же матрицы three посчитает в теневом проходе
+    const e = sc.matrixWorldInverse.elements;
+    for (const { mesh, all, ctr, rad, cnt } of sel) {
+      const dst = mesh.instanceMatrix.array;
+      let k = 0;
+      for (let i = 0; i < cnt; i++) {
+        const x = ctr[i * 3], y = ctr[i * 3 + 1], z = ctr[i * 3 + 2], pad = PAD + rad[i];
+        const u = e[0] * x + e[4] * y + e[8] * z + e[12], w = e[1] * x + e[5] * y + e[9] * z + e[13];
+        if (u < sc.left - pad || u > sc.right + pad || w < sc.bottom - pad || w > sc.top + pad) continue;
+        for (let j = 0; j < 16; j++) dst[k * 16 + j] = all[i * 16 + j];
+        k++;
+      }
+      mesh.count = k;
+      mesh.visible = k > 0;
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, k * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  const shadow = {
+    group: casters, update: shadowUpdate,
+    enable: () => { for (const c of cellList) for (const { near, far } of c.meshes) { near.castShadow = false; if (far) far.castShadow = false; } },
+  };
+
   // LOD: расстояние от камеры до прямоугольника ячейки (с высотой камеры)
   const half = cell / 2;
   function update(cam, lod = true) {
@@ -213,5 +275,5 @@ export function buildVegetation(hf, bio, occ, { density = 1, cell = 300, seed = 
 
   const tris = (id) => protos[id].full.reduce((a, g) => a + g.attributes.position.count / 3, 0) / protos[id].full.length;
   const protoTris = Object.fromEntries(Object.keys(KINDS).map((id) => [id, [Math.round(tris(id)), protos[id].low ? protos[id].low.attributes.position.count / 3 : null]]));
-  return { group, update, counts, protoTris, stats: { instances, fullTris, cells: cellList.length, meshes: cellList.reduce((a, c) => a + c.meshes.length, 0), ms: performance.now() - t0 } };
+  return { group, update, shadow, counts, protoTris, stats: { instances, fullTris, cells: cellList.length, meshes: cellList.reduce((a, c) => a + c.meshes.length, 0), ms: performance.now() - t0 } };
 }

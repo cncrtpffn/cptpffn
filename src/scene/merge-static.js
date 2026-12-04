@@ -44,3 +44,24 @@ export function mergeStatic(parent) {
   }
   return merged;
 }
+
+// Неподвижное поддерево: матрицы считаются один раз. updateMatrixWorld в каждом кадре обходит всю сцену
+// (у мира ~600 объектов): пересобирает матрицу из position/quaternion/scale и умножает на родителя.
+// Теперь поддерево пересчитывается, только если сдвинули сам корень (updateMatrix / matrixWorldNeedsUpdate)
+// или его родителя (force). Остальное внутри после этого не двигать и не добавлять.
+// Исключение — userData.dynamic (крылья мельницы, флаг…): такой объект с его детьми не замораживается
+// и обновляется каждый кадр; помечать до freezeStatic. Его предки должны быть неподвижны.
+export function freezeStatic(root) {
+  const live = [];
+  const freeze = (o) => {
+    if (o.userData.dynamic && o !== root) { live.push(o); return; }
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+    for (const c of o.children) freeze(c);
+  };
+  freeze(root);
+  root.updateMatrixWorld = function (force) {
+    if (force || this.matrixWorldNeedsUpdate) THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
+    else for (const o of live) o.updateMatrixWorld();
+  };
+}

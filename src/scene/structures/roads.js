@@ -52,14 +52,16 @@ function tri(tris, a, b, c, dir) {
 const quad = (tris, a, b, c, d, dir = [0, 1, 0]) => { tri(tris, a, b, c, dir); tri(tris, a, c, d, dir); };
 
 // Полоса между смещениями x0..x1 от оси на высоте dy; x0, x1 — числа или (i) => число (неровный край).
-// fj — разброс цвета по граням (камни, неровный грунт)
+// fj — разброс цвета по граням (камни, неровный грунт). Полоса смотрит вверх, а в карту теней three рисует задние
+// грани — полоса туда не попадает, поэтому addFlat (двойники тени её пропускают). Тень бордюра и тротуара дают
+// их боковые стенки (side)
 function strip(b, base, F, x0, x1, dy, color, rng, fj = 0.6) {
   const X0 = fn(x0), X1 = fn(x1), tris = [];
   // по рельефу (ground) — поперёк кусками ~1 м, чтобы складки меша рельефа не проступали сквозь полосу
   const m = F[0]?.g ? Math.max(1, Math.ceil(Math.abs(X1(0) - X0(0)) / 1.1)) : 1;
   const xa = (i, k) => X0(i) + (X1(i) - X0(i)) * k / m;
   for (let i = 0; i < F.length - 1; i++) for (let k = 0; k < m; k++) quad(tris, off(F[i], xa(i, k), dy), off(F[i], xa(i, k + 1), dy), off(F[i + 1], xa(i + 1, k + 1), dy), off(F[i + 1], xa(i + 1, k), dy));
-  b.add(triGeo(tris), color, base, rng, fj);
+  b.addFlat(triGeo(tris), color, base, rng, fj);
 }
 
 // Вертикальная стенка вдоль ленты на смещении x от y0 до y1 над осью (числа или (i) => число);

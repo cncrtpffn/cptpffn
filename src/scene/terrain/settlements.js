@@ -3,6 +3,7 @@ import { PropBatch, propMaterial, mat } from '../flora.js';
 import { STRUCTURES, addStructure } from '../structures/index.js';
 import { seeded } from '../structures/kit.js';
 import { mergeStatic } from '../merge-static.js';
+import { casterGroup } from '../shadow-casters.js';
 import { polyline, resample } from './geom.js';
 import { PLAN_ZONES } from './settlement-plan.js';
 
@@ -32,6 +33,46 @@ const SMALLER = {
   town: { villa: 'cottage', tenement: 'shophouse', shophouse: 'townhouse', cottage: 'townhouse' },
   village: { cottage: 'hut', townhouse: 'hut', shed: 'hut' },
 };
+
+// Двойники тени батча по плиткам TILE м (src/scene/shadow-casters.js): постройка попадает в плитку своей точки,
+// полосы на земле (PropBatch.flat) — никуда: в карту теней они не попадают. Двойник делит с мешом батча буфер
+// позиций и рисует свои вершины по индексам, сам меш не меняется (порядок граней решает, кто виден на стыке лент).
+// spans — постройки батча по порядку: { a, b — вершины [a, b), x, z — точка }
+const TILE = 48;
+function shadowTiles(batch, spans, position, material) {
+  const tiles = new Map(); // плитка → пары [a, b) вершин
+  let f = 0;
+  for (const { a, b, x, z } of spans) {
+    const tile = Math.floor(x / TILE) * 4096 + Math.floor(z / TILE), list = tiles.get(tile) ?? tiles.set(tile, []).get(tile);
+    let at = a;
+    for (; f < batch.flat.length && batch.flat[f] < b; f += 2) {
+      if (batch.flat[f] > at) list.push(at, batch.flat[f]);
+      at = batch.flat[f + 1];
+    }
+    if (b > at) list.push(at, b);
+  }
+  const pos = position.array, box = new THREE.Box3(), v = new THREE.Vector3();
+  const out = [];
+  for (const list of tiles.values()) {
+    let n = 0;
+    for (let i = 0; i < list.length; i += 2) n += list[i + 1] - list[i];
+    if (!n) continue;
+    const index = new Uint32Array(n);
+    for (let i = 0, k = 0; i < list.length; i += 2) for (let j = list[i]; j < list[i + 1]; j++) index[k++] = j;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', position);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    // сфера только по своим вершинам: computeBoundingSphere взял бы весь общий буфер
+    box.makeEmpty();
+    for (const j of index) box.expandByPoint(v.fromArray(pos, j * 3));
+    const s = g.boundingSphere = new THREE.Sphere(box.getCenter(new THREE.Vector3()), 0);
+    for (const j of index) s.radius = Math.max(s.radius, s.center.distanceTo(v.fromArray(pos, j * 3)));
+    const m = new THREE.Mesh(g, material);
+    m.castShadow = true;
+    out.push(m);
+  }
+  return out;
+}
 
 // Маска занятости на сетке поля высот
 export function occupancy(hf) {
@@ -66,6 +107,9 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
   const occ = opts.occ ?? occupancy(hf);
   const group = new THREE.Group();
   const material = propMaterial();
+  // двойники тени (shadowTiles): подключаются в shadow-casters.js, тогда меши батчей тень не отбрасывают
+  const casters = casterGroup('поселения: тени'), batchMeshes = [];
+  group.add(casters);
   const counts = {};
   // причалы для столкновений (src/physics/obstacles.js): прямоугольники { kind, x, z, rot, len, w }, центр и поворот как у построек
   const piers = [];
@@ -112,7 +156,13 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
 
   // контекст одного батча: put — постройка из библиотеки, road — лента по точкам, ribbon — объект-лента по точкам с высотой
   function batchCtx(name, style, rng) {
-    const batch = new PropBatch(), extras = [];
+    const batch = new PropBatch(), extras = [], spans = [];
+    // постройка в батч; spans — её вершины и точка (по ней постройка попадает в плитку двойника тени)
+    const build = (id, base, opts, x, z) => {
+      const a = batch.pos.length / 3;
+      extras.push(...addStructure(batch, id, base, opts, rng));
+      spans.push({ a, b: batch.pos.length / 3, x, z });
+    };
     const put = (id, x, z, rot, o = {}) => {
       const def = STRUCTURES[id], { w, d } = def.footprint;
       let y = o.y ?? 0;
@@ -129,7 +179,7 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
       // у объектов у воды начало на кромке, футпринт лежит в +Z от неё
       const fx = def.water ? x + Math.sin(rot) * d / 2 : x, fz = def.water ? z + Math.cos(rot) * d / 2 : z;
       if (def.water && o.check !== false && !occ.free(fx, fz, w, d, rot, 0)) return false;
-      extras.push(...addStructure(batch, id, mat(x, y, z, 1, 1, 1, 0, rot, 0), { style, variant: o.variant ?? Math.floor(rng() * (def.variants ?? 1)), ...o.params }, rng));
+      build(id, mat(x, y, z, 1, 1, 1, 0, rot, 0), { style, variant: o.variant ?? Math.floor(rng() * (def.variants ?? 1)), ...o.params }, x, z);
       occ.mark(fx, fz, w, d, rot, o.mark ?? 0.4, 2);
       counts[id] = (counts[id] ?? 0) + 1;
       if (def.category === 'piers') pierBoxes(id, x, z, rot, { ...Object.fromEntries(Object.entries(def.params ?? {}).map(([k, v]) => [k, v.value])), ...o.params });
@@ -137,7 +187,8 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
     };
     const ribbon = (id, pts3, o = {}) => {
       const drape = ground && VIS[id] ? { ground, lift: o.lift ?? 0 } : {};
-      extras.push(...addStructure(batch, id, new THREE.Matrix4(), { style, variant: o.variant ?? 0, points: pts3, ...drape, ...o.params }, rng));
+      const mid = pts3[pts3.length >> 1];
+      build(id, new THREE.Matrix4(), { style, variant: o.variant ?? 0, points: pts3, ...drape, ...o.params }, mid[0], mid[2]);
       counts[id] = (counts[id] ?? 0) + 1;
     };
     // лента: суша по точкам через step м (вода и обрывки короче minLen отбрасываются), y — высота земли
@@ -163,6 +214,9 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
       g.name = name;
       const mesh = batch.toMesh(material);
       mesh.castShadow = mesh.receiveShadow = true;
+      batchMeshes.push(mesh);
+      const tiles = shadowTiles(batch, spans, mesh.geometry.attributes.position, material);
+      if (tiles.length) casters.add(...tiles);
       g.add(mesh, ...extras);
       mergeStatic(g);
       g.traverse((m) => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
@@ -538,5 +592,6 @@ export function buildSettlements(hf, bio, map, plan, opts = {}) {
   }
 
   const buildings = Object.entries(counts).reduce((a, [id, n]) => a + (STRUCTURES[id].road ? 0 : n), 0);
-  return { group, occ, counts, piers, sites: plan.sites, stats: { buildings, tris, roadKm, ms: performance.now() - t0 } };
+  const shadow = { group: casters, enable: () => batchMeshes.forEach((m) => { m.castShadow = false; }) };
+  return { group, occ, counts, piers, sites: plan.sites, shadow, stats: { buildings, tris, roadKm, batches: batchMeshes.length, ms: performance.now() - t0 } };
 }

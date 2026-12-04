@@ -14,7 +14,8 @@ import { buildVegetation } from './vegetation.js';
 // (и их маска занятости) → растительность в обход построек и дорог.
 // opts: regions — области биомов вместо map.biomeRegions (инструмент стенда), tstep — шаг меша рельефа,
 //       density — плотность растительности.
-// group — всё видимое; shore — «берег» на весь мир для bakeShoreMap; update(camPos, lod) — LOD растительности.
+// group — всё видимое; shore — «берег» на весь мир для bakeShoreMap; update(camPos, lod) — LOD растительности;
+// shadow — наборы двойников тени для attachShadowCasters (src/scene/shadow-casters.js).
 export function buildWorld(map, opts) {
   const it = worldSteps(map, opts);
   for (;;) {
@@ -62,7 +63,7 @@ function* worldSteps(map, { regions, tstep, density = 1 } = {}) {
     const s = settle.stats, v = veg.stats;
     return `${map.name}: поле высот ${ms.heights.toFixed(0)} мс, биомы ${ms.biomes.toFixed(0)} мс, план ${ms.plan.toFixed(0)} мс (${plan.roads.length} дорог, ${plan.marks.length} знаков), `
       + `рельеф ${ms.terrain.toFixed(0)} мс (${terrain.children.length} чанков, ${(terrain.userData.tris / 1e6).toFixed(2)} млн треуг.), `
-      + `поселения ${ms.settlements.toFixed(0)} мс (${s.buildings} построек, дороги ${s.roadKm.toFixed(1)} км, ${(s.tris / 1e6).toFixed(2)} млн треуг., ${settle.group.children.length} батчей), `
+      + `поселения ${ms.settlements.toFixed(0)} мс (${s.buildings} построек, дороги ${s.roadKm.toFixed(1)} км, ${(s.tris / 1e6).toFixed(2)} млн треуг., ${s.batches ?? settle.group.children.length} батчей), `
       + `растительность ${ms.vegetation.toFixed(0)} мс (${v.instances} экз. в ${v.cells} ячейках, ${v.meshes} инстанс-мешей, без LOD ${(v.fullTris / 1e6).toFixed(2)} млн треуг.)`;
   };
   // буи: ручные из описания карты и навигационные знаки плана
@@ -71,5 +72,6 @@ function* worldSteps(map, { regions, tstep, density = 1 } = {}) {
   const piers = settle.piers ?? [];
   // знаки обучающих квестов (видимые race/start и невидимые point)
   const marks = map.marks ?? [];
-  return { map, hf, bio, plan, buoys, piers, marks, terrain, settle, veg, group, shore, ms, summary, update: (cam, lod = true) => veg.update(cam, lod) };
+  const shadow = [settle.shadow, veg.shadow];
+  return { map, hf, bio, plan, buoys, piers, marks, terrain, settle, veg, group, shore, shadow, ms, summary, update: (cam, lod = true) => veg.update(cam, lod) };
 }
