@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "map": "demo",
+ "step": 15,
+ "count": 24,
+ "cols": 5,
+ "W": 376,
+ "bounds": [
+  -752,
+  -752,
+  1504,
+  1504
+ ],
+ "hash": "424e243b",
+ "png": "demo-shelter.png",
+ "params": {
+  "version": 1,
+  "cell": 4,
+  "leeSlope": 0.08333333333333333,
+  "windMin": 0.15,
+  "hLow": 1.5,
+  "hFull": 22,
+  "kWind": 2,
+  "capeGain": 0.6,
+  "capeMax": 1.25,
+  "capeR": [
+   20,
+   40,
+   60
+  ],
+  "deflGain": 0,
+  "deflR": 40,
+  "deflMax": 25,
+  "lGrow": 500,
+  "lDecay": 1500,
+  "kWave": 2.8,
+  "fan": [
+   [
+    -24,
+    0.1
+   ],
+   [
+    -12,
+    0.2
+   ],
+   [
+    0,
+    0.4
+   ],
+   [
+    12,
+    0.2
+   ],
+   [
+    24,
+    0.1
+   ]
+  ],
+  "reefDepth": 2,
+  "dilate": 2,
+  "leeGust": 0.6,
+  "leeShift": 0.5,
+  "gamma": 0.8,
+  "wash": 0.25,
+  "washDepth": 0.6,
+  "shoalGain": 0.35,
+  "shoalLambda": 0.1,
+  "shoalMin": 0.8,
+  "shoalMax": 4,
+  "quantDeg": 5,
+  "windFade": 3,
+  "selTime": 2,
+  "cache": 4,
+  "windK": 1,
+  "waveK": 1
+ },
+ "baked": "2026-12-04"
+}

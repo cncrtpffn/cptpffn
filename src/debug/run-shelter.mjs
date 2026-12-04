@@ -3,7 +3,8 @@
 // Основа строится по рельефу без полога и построек; полог (shelter-extras.js) — приближённо: +5 м над сушей выше 2 м.
 import { buildHeightfield } from '../scene/terrain/heightfield.js';
 import { DEMO } from '../maps/demo.js';
-import { SHELTER, buildShelterBase, shelterBase, shelterJob, computeShelter, shelterScratch, sampleGrid, breakCap, createShelterField } from '../physics/shelter.js';
+import { SHELTER, buildShelterBase, shelterBase, shelterJob, computeShelter, shelterScratch, sampleGrid, breakCap, createShelterField,
+  packShelterAtlas, unpackShelterAtlas, presetField } from '../physics/shelter.js';
 import { Wind } from '../physics/wind.js';
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
 const now = () => performance.now();
@@ -143,6 +144,39 @@ out('\n=== местный ветер (Wind.at) ===');
   }
   check(hi < 0.35, `бухта Сирены @270°: местный ветер ${f2(lo)}…${f2(hi)} от базового (порывы сильнее в тени)`);
   check(Math.abs(open - 1) < 0.02, `открытая вода (200, 0): местный = общий (${f2(open)})`);
+}
+
+out('\n=== пресеты (вариант 3): точность между направлениями ===');
+{
+  const STEP = 15, n = 360 / STEP, sc = shelterScratch(base.W);
+  const t0 = Date.now();
+  const presets = [];
+  for (let i = 0; i < n; i++) presets.push(computeShelter(base, i * STEP, SHELTER, sc));
+  const bakeMs = Date.now() - t0;
+  const atlas = packShelterAtlas(presets, base.W);
+  const back = unpackShelterAtlas(atlas.rgba, atlas.width, base.W, n, atlas.cols, STEP);
+  let same = true;
+  for (let i = 0; i < n && same; i++) for (let k = 0; k < base.W * base.W; k++)
+    if (back[i].wind[k] !== presets[i].wind[k] || back[i].wave[k] !== presets[i].wave[k] || back[i].defl[k] !== presets[i].defl[k]) { same = false; break; }
+  check(same, `атлас ${atlas.width}×${atlas.height} (${n} × ${base.W}²) упаковывается без потерь; запекание ${bakeMs} мс`);
+  // |пресет − точное| по воде, θ посередине между пресетами (худший случай); ветер в долях открытого моря, волна — доля
+  const err = { nearest: { w: 0, wm: 0, v: 0, vm: 0 }, blend: { w: 0, wm: 0, v: 0, vm: 0 } };
+  let cells = 0;
+  for (let i = 0; i < n; i++) {
+    const th = i * STEP + STEP / 2, exact = computeShelter(base, th, SHELTER, sc);
+    for (const mode of ['nearest', 'blend']) {
+      const r = presetField(presets, STEP, th, mode === 'blend'), e = err[mode];
+      for (let k = 0; k < exact.wind.length; k++) {
+        if (base.land[k]) continue;
+        const dw = Math.abs(r.wind[k] - exact.wind[k]) / 255 * SHELTER.capeMax, dv = Math.abs(r.wave[k] - exact.wave[k]) / 255;
+        e.w += dw; e.v += dv; e.wm = Math.max(e.wm, dw); e.vm = Math.max(e.vm, dv);
+        if (mode === 'nearest') cells++;
+      }
+    }
+  }
+  for (const [mode, e] of Object.entries(err))
+    out(`  ${mode.padEnd(7)}: ветер среднее ${(e.w / cells).toFixed(3)}, макс ${e.wm.toFixed(2)}; волна среднее ${(e.v / cells).toFixed(3)}, макс ${e.vm.toFixed(2)}`);
+  check(err.blend.w < err.nearest.w && err.blend.v < err.nearest.v, 'смесь в среднем точнее ближайшего');
 }
 
 out(fails ? `\nFAIL: ${fails}` : '\nвсё ok');

@@ -11,9 +11,10 @@ import { attachShadowCasters } from './scene/shadow-casters.js';
 import { freezeStatic } from './scene/merge-static.js';
 import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
-import { SHELTER, buildShelterBase, createShelterField } from './physics/shelter.js';
+import { SHELTER, buildShelterBase, createShelterField, bakedProvider } from './physics/shelter.js';
 import { shelterExtras } from './scene/shelter-extras.js';
 import { createShelterProvider } from './scene/shelter-providers.js';
+import { loadBakedShelter, bakedStale } from './scene/shelter-baked.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
 import { createParticles } from './scene/particles.js';
 import { createWildlife } from './scene/wildlife/index.js';
@@ -204,12 +205,19 @@ waves.damp = (x, z) => shoreDamp(shoreMap.depthAt(x, z));
 // рельеф и ветер (src/physics/shelter.js): ветровая тень и укрытие от волн — на картах с флагом shelter;
 // ?shelter=0 — выключить. Основа с пологом и постройками; поле под ветер считается после ?wind/?winddir (prime)
 const shelterOn = 'shelter' in P ? P.shelter !== '0' : !!MAP.shelter;
+// пресеты (вариант 3, ?shelter=baked — ближайший, blend — смесь двух): src/maps/baked/<карта>-shelter.*
+const shelterBaked = shelterOn && (P.shelter === 'baked' || P.shelter === 'blend')
+  ? await loadBakedShelter(`src/maps/baked/${MAP_ID}-shelter.json`).catch((e) => { console.warn(`[shelter] пресетов нет: ${e.message} — расчёт в воркере`); return null; })
+  : null;
 const shelter = shelterOn
   ? optional('shelter', t('feat.shelter'), () => {
-    // поставщик поля: worker (вариант 1, по умолчанию), slice, sync; ?shelter=<имя> — для A/B
+    // поставщик поля: worker (вариант 1, по умолчанию), slice, sync, baked/blend; ?shelter=<имя> — для A/B
     const base = buildShelterBase(world.hf, { extra: shelterExtras(world) }), params = { ...SHELTER };
-    const kind = ['worker', 'slice', 'sync'].includes(P.shelter) ? P.shelter : 'worker';
-    const provider = createShelterProvider(kind, base, params, { log: (m) => console.warn(m) });
+    const stale = shelterBaked && bakedStale(shelterBaked.meta, base, params);
+    if (stale) console.warn(`[shelter] пресеты устарели: ${stale} — расчёт в воркере; перепечь: src/debug/shelter-bake.html?map=${MAP_ID}`);
+    const provider = shelterBaked && !stale
+      ? bakedProvider(shelterBaked.presets, shelterBaked.meta.step, P.shelter === 'blend')
+      : createShelterProvider(['worker', 'slice', 'sync'].includes(P.shelter) ? P.shelter : 'worker', base, params, { log: (m) => console.warn(m) });
     return createShelterField(base, { params, provider });
   }, () => null)
   : null;

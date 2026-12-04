@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Запекание поля рельефа</title>
+  <style>
+    body { font: 13px/1.5 system-ui, sans-serif; background: #1b2530; color: #dde; margin: 16px; }
+    a, button { color: #9cf; font: inherit; }
+    pre { background: #0006; padding: 8px; white-space: pre-wrap; }
+    canvas { max-width: 100%; image-rendering: pixelated; background: #000; }
+  </style>
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+<h3>Запекание поля рельефа (вариант 3)</h3>
+<p>Пресеты ветровой тени и укрытия волн для карты: <code>?map=demo&amp;step=15</code>. Мир строится тем же кодом и сидом,
+что в игре. Файлы скачать и положить в <code>src/maps/baked/</code>; игра берёт их при <code>?shelter=baked</code>
+(ближайший) или <code>?shelter=blend</code> (смесь двух), если совпадают хэш рельефа и параметры <code>SHELTER</code>.</p>
+<pre id="log">строю мир…</pre>
+<p id="links"></p>
+<canvas id="atlas"></canvas>
+<script type="module">
+import { buildWorld } from '../scene/terrain/world.js';
+import { MAPS } from '../maps/index.js';
+import { SHELTER, buildShelterBase, computeShelter, shelterScratch, packShelterAtlas, unpackShelterAtlas } from '../physics/shelter.js';
+import { shelterExtras } from '../scene/shelter-extras.js';
+import { loadBakedShelter } from '../scene/shelter-baked.js';
+
+const q = new URLSearchParams(location.search);
+const id = MAPS[q.get('map')] ? q.get('map') : 'demo', MAP = MAPS[id];
+const step = +(q.get('step') ?? 15);
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent += '\n' + s; };
+const frame = () => new Promise((r) => requestAnimationFrame(r));
+await frame();
+
+let t0 = performance.now();
+const world = buildWorld(MAP, {});
+log(`мир ${id}: ${(performance.now() - t0).toFixed(0)} мс`);
+const base = buildShelterBase(world.hf, { extra: shelterExtras(world) });
+log(`основа ${base.W}², хэш ${base.hash}`);
+const scratch = shelterScratch(base.W), fields = [];
+t0 = performance.now();
+for (let d = 0; d < 360; d += step) { fields.push(computeShelter(base, d, SHELTER, scratch)); }
+log(`${fields.length} направлений через ${step}°: ${(performance.now() - t0).toFixed(0)} мс`);
+
+const atlas = packShelterAtlas(fields, base.W);
+const cv = document.getElementById('atlas');
+cv.width = atlas.width; cv.height = atlas.height;
+const ctx = cv.getContext('2d', { colorSpace: 'srgb' });
+ctx.putImageData(new ImageData(new Uint8ClampedArray(atlas.rgba.buffer), atlas.width, atlas.height), 0, 0);
+const png = await new Promise((r) => cv.toBlob(r, 'image/png'));
+const params = { ...SHELTER };
+const meta = { version: SHELTER.version, map: id, step, count: fields.length, cols: atlas.cols, W: base.W, bounds: base.bounds,
+  hash: base.hash, png: `${id}-shelter.png`, params, baked: new Date().toISOString().slice(0, 10) };
+const json = new Blob([JSON.stringify(meta, null, 1)], { type: 'application/json' });
+log(`атлас ${atlas.width}×${atlas.height}, PNG ${(png.size / 1024).toFixed(0)} КБ`);
+
+// круг: PNG → загрузчик игры → те же байты
+const urls = { json: URL.createObjectURL(json), png: URL.createObjectURL(png) };
+const back = await (async () => {
+  const bmp = await createImageBitmap(png, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c2 = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d', { willReadFrequently: true });
+  c2.drawImage(bmp, 0, 0);
+  return unpackShelterAtlas(c2.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, base.W, fields.length, atlas.cols, step);
+})();
+let bad = 0;
+back.forEach((r, n) => { for (let k = 0; k < r.wind.length; k++) if (r.wind[k] !== fields[n].wind[k] || r.wave[k] !== fields[n].wave[k] || r.defl[k] !== fields[n].defl[k]) bad++; });
+log(bad ? `ОШИБКА: PNG → байты расходятся в ${bad} ячейках (нужен сырой .bin)` : 'PNG читается без потерь');
+
+// лежащие в src/maps/baked — свежие?
+try {
+  const old = await loadBakedShelter(`../maps/baked/${id}-shelter.json`);
+  const same = old.meta.hash === base.hash && JSON.stringify(old.meta.params) === JSON.stringify(params) && old.meta.step === step;
+  log(`в src/maps/baked: от ${old.meta.baked}, ${same ? 'совпадает с текущим' : 'УСТАРЕЛ — заменить'}`);
+} catch (e) { log(`в src/maps/baked нет пресетов (${e.message})`); }
+
+document.getElementById('links').innerHTML = `Скачать: <a download="${id}-shelter.json" href="${urls.json}">${id}-shelter.json</a> ·
+  <a download="${id}-shelter.png" href="${urls.png}">${id}-shelter.png</a>`;
+window.__bake = { meta, png, json, bad };
+</script>
+</body>
+</html>

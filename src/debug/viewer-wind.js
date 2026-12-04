@@ -1,20 +1,36 @@
 import * as THREE from 'three';
 import { DEG, SEA } from '../config.js';
-import { SHELTER, buildShelterBase, computeShelter, shelterScratch, sampleGrid, breakCap, smoothstep } from '../physics/shelter.js';
+import { SHELTER, buildShelterBase, computeShelter, shelterScratch, sampleGrid, breakCap, smoothstep, presetField } from '../physics/shelter.js';
+import { loadBakedShelter, bakedStale } from '../scene/shelter-baked.js';
 import { shelterExtras } from '../scene/shelter-extras.js';
 import { breakCapGlsl } from '../scene/water-fx.js';
 
 // Стенд карты: «Ветер и волны» — поле рельефа (src/physics/shelter.js) тем же кодом, что в игре, на любой карте.
 // Слои: wind (местный ветер), windflow (стрелки, поток), waves (высота волны), crests (гребни), surfzone (мелководье,
 // обрушение, рифы). Панель — направление и сила ветра, параметры SHELTER; Shift+клик — разрез по ветру.
-// URL: winddir (°, откуда), wind (м/с), profile=x,z (разрез), src=exact.
+// Источник поля: точное (computeShelter) или запечённые пресеты src/maps/baked (ближайший, смесь двух); слой
+// shelterdiff — пресет минус точное. URL: winddir (°, откуда), wind (м/с), profile=x,z (разрез), src=exact|nearest|blend.
 export function installWindTools({ scene, world, shoreMap, q, render, panelParent }) {
   const P = { ...SHELTER };
   const state = {
     dir: q.has('winddir') ? +q.get('winddir') : 0, speed: q.has('wind') ? +q.get('wind') : 7,
     extras: true, spin: false, flow: false, run: false, time: 0,
+    src: ['nearest', 'blend'].includes(q.get('src')) ? q.get('src') : 'exact',
   };
-  const on = { wind: false, windflow: false, waves: false, crests: false, surfzone: false };
+  const on = { wind: false, windflow: false, waves: false, crests: false, surfzone: false, shelterdiff: false };
+  // пресеты карты — по требованию (источник не «точное» или слой разницы); null — нет или устарели (bakedNote)
+  const mapId = q.get('map') ?? 'demo';
+  let baked = null, bakedNote = '', bakedLoading = false;
+  function needBaked() {
+    if (baked || bakedLoading || bakedNote) return;
+    bakedLoading = true;
+    loadBakedShelter(`../maps/baked/${mapId}-shelter.json`).then((b) => {
+      const stale = bakedStale(b.meta, baseFor(true), P);
+      if (stale) bakedNote = `пресеты устарели: ${stale}`; else baked = b;
+    }).catch((e) => { bakedNote = `пресетов нет (${e.message})`; })
+      .finally(() => { bakedLoading = false; dirty = true; sync(); });
+  }
+  const diffStat = { w: 0, wm: 0, v: 0, vm: 0 };
   const any = () => Object.values(on).some(Boolean);
 
   // основа: с пологом и постройками и без — по требованию
@@ -28,8 +44,14 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
     base = baseFor(state.extras);
     scratch ??= shelterScratch(base.W);
     const t0 = performance.now();
-    field = computeShelter(base, state.dir, P, scratch);
+    const exact = computeShelter(base, state.dir, P, scratch);
     ms = performance.now() - t0;
+    field = exact;
+    // пресеты запечены с пологом и постройками и с параметрами SHELTER — со сдвинутыми ползунками не сравнимы
+    const usePreset = state.src !== 'exact' || on.shelterdiff;
+    if (usePreset) needBaked();
+    const preset = usePreset && baked && state.extras ? presetField(baked.presets, baked.meta.step, state.dir, state.src !== 'nearest') : null;
+    if (preset && state.src !== 'exact') field = preset;
     // текстура: R — ветер (f/capeMax), G — волна, B — поворот (+128), A — глубина основы ·25 (0..10 м)
     const N = base.W * base.W;
     if (!tex.data) {
@@ -39,6 +61,27 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
       tex.t.wrapS = tex.t.wrapT = THREE.ClampToEdgeWrapping;
       mat.uniforms.uSh.value = tex.t;
       mat.uniforms.uShB.value.fromArray(base.bounds);
+      tex.dData = new Uint8Array(N * 4);
+      tex.d = new THREE.DataTexture(tex.dData, base.W, base.W, THREE.RGBAFormat, THREE.UnsignedByteType);
+      tex.d.magFilter = tex.d.minFilter = THREE.LinearFilter;
+      mat.uniforms.uDiff.value = tex.d;
+    }
+    // разница пресет − точное: R — ветер, G — волна, 128 ± 127 на ±0.5; B — 255 на воде
+    Object.assign(diffStat, { w: 0, wm: 0, v: 0, vm: 0, ok: !!preset });
+    if (preset) {
+      let cells = 0;
+      for (let k = 0; k < N; k++) {
+        const dw = (preset.wind[k] - exact.wind[k]) / 255 * P.capeMax, dv = (preset.wave[k] - exact.wave[k]) / 255;
+        tex.dData[k * 4] = Math.max(0, Math.min(255, Math.round(128 + dw * 254)));
+        tex.dData[k * 4 + 1] = Math.max(0, Math.min(255, Math.round(128 + dv * 254)));
+        tex.dData[k * 4 + 2] = base.land[k] ? 0 : 255;
+        if (base.land[k]) continue;
+        cells++;
+        diffStat.w += Math.abs(dw); diffStat.v += Math.abs(dv);
+        diffStat.wm = Math.max(diffStat.wm, Math.abs(dw)); diffStat.vm = Math.max(diffStat.vm, Math.abs(dv));
+      }
+      diffStat.w /= cells; diffStat.v /= cells;
+      tex.d.needsUpdate = true;
     }
     for (let k = 0; k < N; k++) {
       tex.data[k * 4] = field.wind[k];
@@ -76,7 +119,7 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
     uniforms: {
       uSh: { value: null }, uShB: { value: new THREE.Vector4() },
       uShore: { value: shoreMap.texture }, uShoreB: { value: shoreMap.bounds }, uShoreDepth: { value: shoreMap.maxDepth },
-      uMode: { value: new THREE.Vector4() }, uCrests: { value: 0 },
+      uMode: { value: new THREE.Vector4() }, uCrests: { value: 0 }, uDiff: { value: null }, uDiffOn: { value: 0 },
       uH0: { value: 1 }, uLambda: { value: 12 }, uDS: { value: 1.2 }, uTime: { value: 0 }, uTo: { value: new THREE.Vector2(0, 1) },
       uCapeMax: { value: P.capeMax }, uDeflMax: { value: P.deflMax }, uReef: { value: P.reefDepth },
       uGamma: { value: P.gamma }, uWash: { value: P.wash }, uWashDepth: { value: P.washDepth }, uShoalGain: { value: P.shoalGain },
@@ -86,7 +129,7 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vXZ = wp.xz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: `
       uniform sampler2D uSh, uShore; uniform vec4 uShB, uShoreB; uniform float uShoreDepth;
-      uniform vec4 uMode; uniform float uCrests;
+      uniform vec4 uMode; uniform float uCrests; uniform sampler2D uDiff; uniform float uDiffOn;
       uniform float uH0, uLambda, uDS, uTime, uCapeMax, uDeflMax, uReef; uniform vec2 uTo;
       uniform float uGamma, uWash, uWashDepth, uShoalGain;
       varying vec2 vXZ;
@@ -132,6 +175,12 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
             float hatch = step(0.75, fract((vXZ.x + vXZ.y) / 6.0));
             col = mix(col, vec3(0.8, 0.3, 0.6), hatch); a = max(a, 0.7 * hatch);
           }
+        }
+        if (uDiffOn > 0.5) { // пресет − точное: синий — у пресета тише, красный — сильнее; ветер или волна — что больше
+          vec4 df = texture2D(uDiff, uv);
+          float dw = (df.r - 0.502) * 2.0, dv = (df.g - 0.502) * 2.0, e = abs(dw) > abs(dv) ? dw : dv;
+          col = e < 0.0 ? mix(vec3(0.92), vec3(0.15, 0.3, 0.95), smoothstep(0.0, 0.3, -e)) : mix(vec3(0.92), vec3(0.95, 0.2, 0.1), smoothstep(0.0, 0.3, e));
+          a = df.b > 0.5 ? 0.85 : 0.0;
         }
         if (a <= 0.0) discard;
         gl_FragColor = vec4(col, a); // цвета шкалы — уже sRGB, без перевода
@@ -227,7 +276,8 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
   row('<span id="wtAbs" style="color:#fffa"></span>');
   row(`<label><input type="checkbox" id="wtSpin"> крутить 5°/с</label> <label><input type="checkbox" id="wtFlow"> поток</label>
     <label><input type="checkbox" id="wtRun"> бег</label> <label><input type="checkbox" id="wtEx" checked> полог и постройки</label>`);
-  row('источник: точное (computeShelter)');
+  row(`источник <select id="wtSrc"><option value="exact">точное (computeShelter)</option><option value="nearest">пресет: ближайший</option>
+    <option value="blend">пресет: смесь двух</option></select> <span id="wtSrcNote" style="color:#fffa"></span>`);
   const SLIDERS = [
     ['leeSlope', 0.03, 0.2, 0.005], ['windMin', 0, 0.5, 0.01], ['hLow', 0, 5, 0.1], ['hFull', 5, 40, 0.5], ['kWind', 0, 4, 0.1],
     ['kWave', 0, 4, 0.1], ['lGrow', 100, 1500, 10], ['lDecay', 300, 4000, 50], ['reefDepth', 0, 4, 0.1], ['capeGain', 0, 1.5, 0.05],
@@ -271,12 +321,16 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
   $('wtFlow').onchange = (e) => { state.flow = e.target.checked; loop(); sync(); };
   $('wtRun').onchange = (e) => { state.run = e.target.checked; loop(); };
   $('wtEx').onchange = (e) => { state.extras = e.target.checked; dirty = true; sync(); };
+  $('wtSrc').value = state.src;
+  $('wtSrc').onchange = (e) => { state.src = e.target.value; dirty = true; sync(); };
 
   function updatePanel() {
     dirIn.value = state.dir; dirN.value = state.dir; spd.value = state.speed;
     $('wtSpdV').textContent = `${state.speed} м/с`;
     $('wtAbs').textContent = `открытое море: H ${H0().toFixed(2)} м, λ ${lambda().toFixed(1)} м`;
     $('wtMs').textContent = field ? `расчёт ${ms.toFixed(1)} мс` : '';
+    const wantP = state.src !== 'exact' || on.shelterdiff;
+    $('wtSrcNote').textContent = !wantP ? '' : bakedNote || (bakedLoading ? 'загрузка…' : !state.extras ? 'пресеты — с пологом' : baked ? `шаг ${baked.meta.step}°, от ${baked.meta.baked}` : '');
     const grad = (stops) => `linear-gradient(90deg, ${stops.join(',')})`;
     const bar = (title, stops, lo, hi) => `<div>${title}</div><div style="height:10px;background:${grad(stops)}"></div><div style="display:flex;justify-content:space-between;color:#fffa"><span>${lo}</span><span>${hi}</span></div>`;
     legend.innerHTML = [
@@ -284,6 +338,8 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
       on.waves ? bar('высота волны, м (изолинии 0.1 м)', ['#0d1a59', '#1abfcc', '#f2e633', '#e6261a'], '0', (H0() * 1.3).toFixed(2)) : '',
       on.surfzone ? '<div><i style="display:inline-block;width:10px;height:10px;background:#1ae6cc"></i> рост на отмели (ks > 1.05) · <i style="display:inline-block;width:10px;height:10px;background:#fff"></i> обрушение · <i style="display:inline-block;width:10px;height:10px;background:#cc4d99"></i> риф глушит</div>' : '',
       on.windflow ? '<div>стрелки: синие — штиль, красные — разгон</div>' : '',
+      on.shelterdiff ? bar(`пресет (${state.src === 'nearest' ? 'ближайший' : 'смесь'}) − точное`, ['#2650f2', '#ebebeb', '#f2331a'], '−0.3 тише', 'громче +0.3')
+        + (diffStat.ok ? `<div style="color:#fffa">ветер: среднее ${diffStat.w.toFixed(3)}, макс ${diffStat.wm.toFixed(2)} · волна: среднее ${diffStat.v.toFixed(3)}, макс ${diffStat.vm.toFixed(2)}</div>` : '') : '',
     ].join('');
   }
 
@@ -291,10 +347,11 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
     const u = mat.uniforms;
     u.uMode.value.set(+on.wind, +on.waves, +on.surfzone, 0);
     u.uCrests.value = +on.crests;
+    u.uDiffOn.value = +on.shelterdiff;
     Object.assign(u.uH0, { value: H0() }); u.uLambda.value = lambda(); u.uDS.value = dS();
     const th = state.dir * DEG; u.uTo.value.set(-Math.sin(th), Math.cos(th));
     u.uReef.value = P.reefDepth; u.uGamma.value = P.gamma; u.uWash.value = P.wash; u.uWashDepth.value = P.washDepth; u.uShoalGain.value = P.shoalGain;
-    overlay.visible = on.wind || on.waves || on.crests || on.surfzone;
+    overlay.visible = on.wind || on.waves || on.crests || on.surfzone || on.shelterdiff;
     arrows.visible = on.windflow;
     flow.visible = on.windflow && state.flow;
     el.hidden = !any();
@@ -366,7 +423,7 @@ export function installWindTools({ scene, world, shoreMap, q, render, panelParen
   const layers = Object.fromEntries(Object.keys(on).map((k) => [k, (v) => { on[k] = v; sync(); loop(); }]));
   return {
     layers,
-    names: { wind: 'ветер: местный (рельеф)', windflow: 'ветер: стрелки и поток', waves: 'волна: высота', crests: 'волна: гребни', surfzone: 'мелководье и обрушение' },
+    names: { wind: 'ветер: местный (рельеф)', windflow: 'ветер: стрелки и поток', waves: 'волна: высота', crests: 'волна: гребни', surfzone: 'мелководье и обрушение', shelterdiff: 'пресет − точное' },
     // перед кадром: стрелки под текущий вид
     beforeRender(v) { view = v; if (on.windflow) layoutArrows(v); },
     status(x, z) {

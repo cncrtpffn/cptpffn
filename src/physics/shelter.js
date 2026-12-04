@@ -381,7 +381,58 @@ const dAng = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
 // Поставщик по умолчанию: синхронно в главном потоке (загрузка, ?t, эталон A/B).
 export function syncProvider(base, params = SHELTER) {
   const scratch = shelterScratch(base.W);
-  return { name: 'sync', request(dir, done) { done(computeShelter(base, dir, params, scratch)); }, cancel() {} };
+  return { name: 'sync', immediate: true, request(dir, done) { done(computeShelter(base, dir, params, scratch)); }, cancel() {} };
+}
+
+// Запечённые пресеты (вариант 3, src/debug/shelter-bake.html): поля для направлений 0, step, 2·step, …
+// Атлас — RGBA8 плитками cols × rows по W²: R — ветер, G — волна, B — поворот + 128, A — 255 (без
+// премультипликации картинка не портится). Чистые функции: упаковка, распаковка, ближайший или смесь двух.
+export function packShelterAtlas(fields, W, cols = Math.ceil(Math.sqrt(fields.length))) {
+  const rows = Math.ceil(fields.length / cols), width = cols * W, height = rows * W;
+  const rgba = new Uint8Array(width * height * 4);
+  fields.forEach((r, n) => {
+    const ox = (n % cols) * W, oz = Math.floor(n / cols) * W;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i, o = ((oz + j) * width + ox + i) * 4;
+      rgba[o] = r.wind[k]; rgba[o + 1] = r.wave[k]; rgba[o + 2] = r.defl[k] + 128; rgba[o + 3] = 255;
+    }
+  });
+  return { width, height, cols, rgba };
+}
+
+export function unpackShelterAtlas(rgba, width, W, count, cols, step) {
+  const out = [];
+  for (let n = 0; n < count; n++) {
+    const ox = (n % cols) * W, oz = Math.floor(n / cols) * W;
+    const wind = new Uint8Array(W * W), wave = new Uint8Array(W * W), defl = new Int8Array(W * W);
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i, o = ((oz + j) * width + ox + i) * 4;
+      wind[k] = rgba[o]; wave[k] = rgba[o + 1]; defl[k] = rgba[o + 2] - 128;
+    }
+    out.push({ dir: n * step, wind, wave, defl });
+  }
+  return out;
+}
+
+// Поле для dirDeg из пресетов: nearest — ближайший (те же массивы, не менять), blend — линейная смесь двух
+// соседних (за узкими островами — «двойная» тень)
+export function presetField(presets, step, dirDeg, blend = false) {
+  const n = presets.length, x = (((dirDeg % 360) + 360) % 360) / step;
+  const i0 = Math.floor(x) % n, i1 = (i0 + 1) % n, t = x - Math.floor(x);
+  if (!blend || t < 1e-6) { const r = presets[Math.round(x) % n]; return { dir: dirDeg, wind: r.wind, wave: r.wave, defl: r.defl }; }
+  const a = presets[i0], b = presets[i1], N = a.wind.length;
+  const wind = new Uint8Array(N), wave = new Uint8Array(N), defl = new Int8Array(N);
+  for (let k = 0; k < N; k++) {
+    wind[k] = Math.round(a.wind[k] + (b.wind[k] - a.wind[k]) * t);
+    wave[k] = Math.round(a.wave[k] + (b.wave[k] - a.wave[k]) * t);
+    defl[k] = Math.round(a.defl[k] + (b.defl[k] - a.defl[k]) * t);
+  }
+  return { dir: dirDeg, wind, wave, defl };
+}
+
+// Поставщик из пресетов: сразу, без расчёта (immediate — prime берёт его же)
+export function bakedProvider(presets, step, blend = false) {
+  return { name: blend ? 'blend' : 'baked', immediate: true, request(dir, done) { done(presetField(presets, step, dir, blend)); }, cancel() {} };
 }
 
 // Поле в игре. Одна RGBA8-текстура: R — ветер A, G — волна A, B — ветер B, A — волна B; пары ветра и волн
@@ -424,7 +475,10 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
     prime(dirDeg) {
       const d = quant(dirDeg);
       let r = cache.get(d);
-      if (!r) { r = computeShelter(base, d, P); cache.set(d, r); } // синхронно, мимо поставщика
+      if (!r) { // синхронно: поставщик, если он отвечает сразу (sync, пресеты), иначе расчёт здесь
+        if (prov.immediate) prov.request(d, (x) => { r = x; }); else r = computeShelter(base, d, P);
+        cache.set(d, r);
+      }
       write(0, r.wind); write(1, r.wave); write(2, r.wind); write(3, r.wave);
       f.windDir = [d, d]; f.waveDir = [d, d]; f.defl = [r.defl, r.defl];
       f.windMix = 0; f.windTarget = 0; f.draining = -1;
