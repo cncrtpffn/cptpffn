@@ -445,12 +445,14 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
   const cache = new Map();
   const quant = (deg) => ((Math.round(deg / P.quantDeg) * P.quantDeg) % 360 + 360) % 360;
   const pending = new Set();
+  let gen = 0; // поколение параметров: ответ на запрос до reset() — выбросить
   function want(dir) {
     if (cache.has(dir)) { const r = cache.get(dir); cache.delete(dir); cache.set(dir, r); return r; } // LRU: в конец
     if (!pending.has(dir)) {
       pending.add(dir);
-      const t0 = now();
+      const t0 = now(), g = gen;
       prov.request(dir, (r) => {
+        if (g !== gen) return;
         pending.delete(dir);
         f.stats.computed++; f.stats.ms = now() - t0;
         cache.set(dir, r);
@@ -536,7 +538,8 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
     depthAt: (x, z) => sampleGrid(base.depth, W, base.bounds, x, z, 40),
     // параметры изменились (панель): кэш долой, поле — заново под текущий ветер
     reset() {
-      cache.clear();
+      gen++;
+      cache.clear(); pending.clear();
       prov.setParams?.(P);
       f.prime(f.windDir[f.windTarget]);
     },
