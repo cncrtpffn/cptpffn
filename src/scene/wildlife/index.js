@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createWildlifeSim } from '../../wildlife/sim.js';
+import { createWildlifeSim, densityLimit } from '../../wildlife/sim.js';
 import { buildHabitats } from '../../wildlife/habitats.js';
 import { CAPS, SPECIES } from '../../wildlife/species.js';
 import { buildModel, ringGeometry } from './models.js';
@@ -12,7 +12,8 @@ import { BOAT_PERCHES } from '../boat-mesh.js';
 // контекст кадра (лодка, ветер, солнце, камера, якоря, вода). Без теней и без отражения; компас у лодки не рисуется
 // поверх птицы (стенсил лодки).
 //   createWildlife({ map, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups, touch, seed })
-//   → { meshes, settings, stats, update(dt, { boat, wind, env, camera }), show(kind), reset() }
+//   → { meshes, settings, stats, densityMax, update(dt, { boat, wind, env, camera }), show(kind), reset() }
+//   densityMax — предел ползунка «Плотность»: выше него все виды упираются в пулы (densityLimit)
 
 const SPECIES_ON = ['gull', 'cormorant', 'swallow', 'crow', 'seal', 'fish']; // виды по шагам задачи
 
@@ -124,7 +125,7 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
   }
 
   return {
-    meshes, settings, stats, update, habitats, core,
+    meshes, settings, stats, update, habitats, core, densityMax: densityLimit(habitats, caps),
     // отладочная сцена у лодки — на следующем кадре (нужен контекст)
     show(kind = 'scene') { pendingShow = kind; },
     reset() { core.reset(); },

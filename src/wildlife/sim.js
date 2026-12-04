@@ -37,6 +37,24 @@ function agent(sp) {
   };
 }
 
+// Предел плотности: выше него ни одно место не наберёт больше особей — упрётся в пул вида. Для вида — пул, делённый
+// на самую большую квоту одного места на этой карте; берём наибольший по видам (рыба — косяками, не квотами).
+export function densityLimit(habitats, caps) {
+  const place = {
+    gull: habitats.colonies.map((c) => c.size),
+    cormorant: habitats.colonies.map((c) => SPECIES.cormorant.beh.quota[c.type] ?? 0),
+    swallow: habitats.colonies.map((c) => SPECIES.swallow.beh.quota[c.type] ?? 0),
+    crow: habitats.colonies.map((c) => SPECIES.crow.beh.quota[c.type] ?? 0),
+    seal: (habitats.haulouts ?? []).map((h) => SPECIES.seal.beh.quota[h.type] ?? 0),
+  };
+  let lim = 1;
+  for (const sp in place) {
+    const q = Math.max(0, ...place[sp]);
+    if (q && caps[sp]) lim = Math.max(lim, caps[sp] / q);
+  }
+  return Math.ceil(lim * 10) / 10;
+}
+
 export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, density = 1 }) {
   const rng = mulberry32(seed >>> 0 || 1);
   const pools = {}, bound = {}, count = {};

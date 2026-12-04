@@ -244,7 +244,7 @@ const crestSpray = emitter('crestspray', t('feat.crestspray'), () => createCrest
 const followCam = critical('camera', t('feat.camera'), () => new FollowCamera(camera, canvas));
 // живность (docs/changes/wildlife): на картах с флагом wildlife, кроме стенда «только море»; ?wildlife=0|1|show
 const wildlifeOn = 'wildlife' in P ? P.wildlife !== '0' : !!MAP.wildlife && !P.sea;
-const noWildlife = () => ({ meshes: [], settings: { enabled: false, density: 1, perches: false }, stats: { ms: 0, counts: '' },
+const noWildlife = () => ({ meshes: [], settings: { enabled: false, density: 1, perches: false }, stats: { ms: 0, counts: '' }, densityMax: 1,
   update() {}, show() {}, reset() {} });
 const wildlife = wildlifeOn
   ? optional('wildlife', t('feat.wildlife'), () => createWildlife({ map: MAP, world, waves, water, particles, boatMesh, buoyDefs, buoyGroups: env.buoys,

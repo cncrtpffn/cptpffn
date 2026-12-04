@@ -55,7 +55,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     wildlife: wildlife.settings, wildlifeStats: wildlife.stats,
   };
   const lists = { presets: () => options(Object.keys(PRESETS), 'weather.preset.'), clouds: () => options(env.cloudTypes, 'clouds.') };
-  const dyn = { ratioMax: Math.max(1, rs.max) };
+  const dyn = { ratioMax: Math.max(1, rs.max), densityMax: wildlife.densityMax ?? 1 };
   const buttons = { righten: actions.righten, resetBoat: actions.resetBoat, logs: () => window.diag.open(), // лог: src/diag/diag.js
     wildlifeScene: () => wildlife.show('scene'), wildlifeSchool: () => wildlife.show('school'),
     wildlifeCormorant: () => wildlife.show('cormorant'), wildlifeSeal: () => wildlife.show('seal'),

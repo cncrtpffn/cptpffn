@@ -20,11 +20,16 @@
 - `src/ui/touch.js:12-15` — `isTouchDevice()`: `?touch=1`, `pointer: coarse`, `ontouchstart`.
 - CSS: правила `body.touch …` (~30) и `@media` по ширине и ориентации (`style.css`) — раскладка.
 - `src/config.js` — только физика и сцена (`SCENE.waterSegments` общий для всех).
+- Живность (`src/scene/wildlife/index.js:24-26`): пулы особей по видам `CAPS.desktop` / `CAPS.touch`
+  (`src/wildlife/species.js`) и радиус активации вокруг лодки (350 / 250 м). Живность в демке — декорация,
+  пулы — потолок нагрузки; предел ползунка «Плотность» считается из пулов (`densityLimit` в `src/wildlife/sim.js`),
+  так что после переноса пулов в профиль он подстроится сам.
 
 ## Черновой план
 1. **Профили** `src/platform/desktop.js` и `src/platform/phone.js` — объекты одной формы:
    - `render { shadowType, shadowSize, shadowRange, shoreMapMax, planarReflection, particleScale,
      dprMax, waterSegments? }`;
+   - `wildlife { caps: { gull, cormorant, swallow, crow, seal, fish, ring, school }, radius }`;
    - `ui { touchControls, controlsCollapsed, hintCollapsed, weatherDialog, topBar, lockPortrait,
      haltInLandscape }`.
 2. **Выбор** — `src/platform/index.js`: один раз определяет профиль (логика из `isTouchDevice`) и

@@ -3,7 +3,7 @@
 import { buildHeightfield } from '../scene/terrain/heightfield.js';
 import { DEMO } from '../maps/demo.js';
 import { buildHabitats } from '../wildlife/habitats.js';
-import { createWildlifeSim } from '../wildlife/sim.js';
+import { createWildlifeSim, densityLimit } from '../wildlife/sim.js';
 import { CAPS } from '../wildlife/species.js';
 import { composePose } from '../wildlife/math.js';
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
@@ -66,6 +66,12 @@ check(port && port.perches.length >= 8 && port.rafts.length >= 3, `у порта
 const reef = H.colonies.find((c) => c.id === 'Западная гряда');
 check(reef && reef.perches.length >= 8, `на Западной гряде есть камни (${reef?.perches.length})`);
 check(H.colonies.every((c) => c.perches.every((p) => p.anchor >= 0 || p.y > 0.2)), 'неподвижные места — на суше');
+{
+  // предел ползунка «Плотность»: на нём самый «просторный» вид ровно упирается в пул на своём самом большом месте
+  const dd = densityLimit(H, CAPS.desktop), dt = densityLimit(H, CAPS.touch);
+  const maxGull = Math.max(...H.colonies.map((c) => c.size));
+  check(dd >= CAPS.desktop.gull / maxGull && dt >= 1 && dt <= dd, `предел плотности: десктоп ${dd}, тач ${dt}`);
+}
 check(H.colonies.every((c) => c.rafts.every((r) => hf.sample(r.x, r.z) < 0)), 'места на воде — на воде');
 
 // повторяемость
