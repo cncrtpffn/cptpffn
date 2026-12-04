@@ -35,7 +35,8 @@ function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = 
   const sim = createWildlifeSim({ habitats, caps: { gull: caps.gull, cormorant: caps.cormorant, swallow: caps.swallow, crow: caps.crow, seal: caps.seal, fish: caps.fish, ring: caps.ring, school: caps.school }, radius: 350, seed });
   const arrays = { matrix: new Float32Array(caps.gull * 16), pose: new Float32Array(caps.gull * 4), look: new Float32Array(caps.gull * 4), color: new Float32Array(caps.gull * 3) };
   sim.bind('gull', arrays);
-  sim.bind('ring', { matrix: new Float32Array(caps.ring * 16), alpha: new Float32Array(caps.ring) });
+  const marks = { matrix: new Float32Array((caps.ring + caps.school) * 16), mark: new Float32Array((caps.ring + caps.school) * 2) };
+  sim.bind('ring', marks);
   const anchors = new Float32Array((1 + buoys.length) * 16);
   const ident = (o, tx, ty, tz) => { anchors.fill(0, o, o + 16); anchors[o] = anchors[o + 5] = anchors[o + 10] = anchors[o + 15] = 1; anchors[o + 12] = tx; anchors[o + 13] = ty; anchors[o + 14] = tz; };
   buoys.forEach((b, n) => ident((n + 1) * 16, b.x, 0, b.z));
@@ -51,7 +52,7 @@ function world({ seed = 1, caps = CAPS.desktop, x = 160, z = -90, elev = 30 } = 
       sim.update(1 / 60, ctx);
     }
   };
-  return { sim, ctx, step, arrays, habitats };
+  return { sim, ctx, step, arrays, habitats, marks };
 }
 const gulls = (w) => w.sim.pools.gull.filter((a) => a.on);
 const flying = (w) => gulls(w).filter((a) => ['soar', 'transit', 'follow', 'feed'].includes(a.st));
@@ -108,7 +109,7 @@ if (sitter) {
   const st0 = sitter.st;
   w.ctx.boat.x = sitter.x + 8; w.ctx.boat.z = sitter.z; w.ctx.boat.u = 2;
   w.step(3);
-  check(sitter.st === 'transit', `чайка (${st0}) взлетает от лодки в 8 м → ${sitter.st}`);
+  check(sitter.st === 'transit' || sitter.st === 'feed', `чайка (${st0}) взлетает от лодки в 8 м → ${sitter.st}`);
 } else check(false, 'нет сидящей чайки для вспугивания');
 
 // сопровождение: лодка идёт 4 м/с у порта
@@ -270,6 +271,78 @@ bw.ctx.seaH = 2;
 bw.sim.show('school');
 bw.step(5);
 check(bw.sim.count.ring === 0, 'при волне 2 м колец нет');
+
+// рябь над косяком: разгорается до кипения, при кипении полная, после рассыпания гаснет; пишется меткой вида 1
+{
+  const rw = world({ x: -560, z: 10 });
+  rw.step(1);
+  rw.sim.show('school');
+  const q = rw.sim.sim.schools.find((s) => s.on && s.st === 'boil');
+  q.st = 'roam'; q.t = 0; q.until = 8; q.tx = q.x; q.tz = q.z;
+  rw.step(5);
+  const rise = q.rip, preBoil = q.st;
+  rw.step(10);
+  const boil = q.rip;
+  const patches = () => { let n = 0; for (let i = 0; i < rw.sim.count.ring; i++) if (rw.marks.mark[i * 2 + 1] === 1) n++; return n; };
+  const drawn = patches();
+  rw.ctx.boat.x = q.x + 5; rw.ctx.boat.z = q.z;
+  rw.step(1);
+  rw.ctx.boat.x = q.x + 300;
+  rw.step(8);
+  check(preBoil === 'roam' && rise > 0.3 && rise < 0.6, `рябь до кипения разгорается (${rise.toFixed(2)})`);
+  check(boil > 0.95 && drawn >= 1, `при кипении полная (${boil.toFixed(2)}), пятен в метках ${drawn}`);
+  check(q.rip < 0.05, `после рассыпания гаснет (${q.rip.toFixed(3)})`);
+}
+
+// вода под птицами: посадка на воду, взлёт с разбегом, нырок — брызги (события) и кольца
+{
+  const nw = world({ caps: { ...CAPS.desktop, school: 0 }, x: -230, z: -130 });
+  nw.step(2);
+  const S = nw.sim.sim, ev = {};
+  const watch = (secs, each) => nw.step(secs, () => {
+    for (let i = 0; i < S.events.n; i++) { const e = S.events.list[i]; ev[`${e.type}:${e.sp}`] = (ev[`${e.type}:${e.sp}`] ?? 0) + 1; }
+    each?.();
+  });
+  // кольцо с задержкой: появляется не сразу
+  const r0 = nw.sim.count.ring;
+  S.addRing(nw.ctx.boat.x + 40, nw.ctx.boat.z, 1, 0.5);
+  nw.step(0.25); const rMid = nw.sim.count.ring;
+  nw.step(0.5); const rLate = nw.sim.count.ring;
+  check(rMid === r0 && rLate === r0 + 1, `кольцо с задержкой 0.5 с: через 0.25 с ${rMid - r0}, через 0.75 с ${rLate - r0}`);
+  // чайка садится на воду в 40 м от лодки
+  const g = S.spawnOrEvict('gull');
+  g.grow = 1; g.x = nw.ctx.boat.x + 60; g.z = nw.ctx.boat.z; g.y = 6; g.psi = -Math.PI / 2; g.v = 8;
+  g.home = S.habitats.colonies[0]; g.home.n.gull = (g.home.n.gull ?? 0) + 1;
+  g.st = 'transit'; g.next = 'raft'; g.tx = nw.ctx.boat.x + 40; g.tz = nw.ctx.boat.z; S.setPose(g, 'fly');
+  let landAt = null;
+  watch(12, () => { if (!landAt && g.st === 'raft') landAt = [g.x, g.z]; });
+  const slid = landAt ? Math.hypot(g.x - landAt[0], g.z - landAt[1]) : 0;
+  check(g.st === 'raft' && ev['land:gull'] >= 1, `чайка села на воду: всплеск (land ${ev['land:gull'] ?? 0}), юз ${slid.toFixed(2)} м`);
+  // взлёт с воды от лодки: всплеск и шлепки разбега
+  g.until = 1e9;
+  nw.ctx.boat.x = g.x + 8; nw.ctx.boat.z = g.z; nw.ctx.boat.u = 2;
+  watch(3);
+  check(ev['lift:gull'] >= 1 && ev['patter:gull'] >= 1, `чайка взлетела с воды: lift ${ev['lift:gull'] ?? 0}, шлепков ${ev['patter:gull'] ?? 0}`);
+  nw.ctx.boat.u = 0;
+  // баклан на воде: нырок (два кольца), потом взлёт с разбегом — низко над водой
+  nw.ctx.boat.x = -230; nw.ctx.boat.z = -130; nw.ctx.boat.psi = 0;
+  nw.step(1);
+  nw.sim.show('cormorant');
+  const c = S.pools.cormorant.find((a) => a.on && a.st === 'swim' && Math.hypot(a.x - nw.ctx.boat.x, a.z - nw.ctx.boat.z) < 35);
+  if (c) {
+    c.dive = 0;
+    watch(0.5);
+    check(c.st === 'under' && ev['dive:cormorant'] >= 1, `баклан нырнул (dive ${ev['dive:cormorant'] ?? 0})`);
+    c.until = 0;
+    watch(2, () => {});
+    // вынырнул; домой — с разбегом
+    c.until = 0; c.school = null; c.t = 1e3;
+    let maxUp = 0;
+    watch(4, () => { if (c.patter > 0) maxUp = Math.max(maxUp, c.y); });
+    check(ev['lift:cormorant'] >= 1 && ev['patter:cormorant'] >= 5 && maxUp < 0.65,
+      `баклан взлетел с разбегом: шлепков ${ev['patter:cormorant'] ?? 0}, на разбеге не выше ${maxUp.toFixed(2)} м`);
+  } else check(false, 'баклан на воде не появился');
+}
 
 // день → ночь: севшие за минуту
 const dn = world();

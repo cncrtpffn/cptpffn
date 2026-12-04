@@ -25,7 +25,7 @@ function dive(sim, a, until, then = 'swim') {
   if (a.perch && a.perch.by === a) a.perch.by = null;
   a.perch = null;
   a.st = 'under'; a.t = 0; a.hidden = true; a.until = until; a.next = then; a.pitch = 0;
-  sim.emit('dive', 'seal', a.x, a.y, a.z); sim.addRing(a.x, a.y, a.z, 1.3);
+  sim.emit('dive', 'seal', a.x, a.y, a.z); sim.addRing(a.x, a.z, 1.3); sim.addRing(a.x, a.z, 0.8, 0.35);
 }
 function startHaul(sim, a, spot) {
   a.st = 'haul'; a.t = 0; a.perch = spot; spot.by = a; a.hidden = false;
@@ -46,7 +46,7 @@ const curiousNow = (sim) => sim.pools.seal.reduce((n, q) => n + (q.on && (q.st =
 function surfaceAt(sim, a, x, z, ctx) {
   if (sim.habitats.toLand(x, z) >= 6) { a.x = x; a.z = z; }
   a.y = ctx.surface(a.x, a.z); a.sy = a.y; a.surfAge = 0; a.hidden = false;
-  sim.emit('surface', 'seal', a.x, a.y, a.z); sim.addRing(a.x, a.y, a.z, 1);
+  sim.emit('surface', 'seal', a.x, a.y, a.z); sim.addRing(a.x, a.z, 1);
 }
 
 function spawnSeal(sim, h, ctx) {

@@ -2,12 +2,13 @@ import { SCHOOL } from './species.js';
 import { range } from './math.js';
 
 // Косяки мелкой рыбы и прыгающие рыбки (docs/changes/wildlife). Сам косяк не рисуется (вода непрозрачная): он
-// невидимо бродит, потом «кипит» у поверхности — выпрыгивают рыбки (особи вида fish), расходятся кольца, —
-// и рассыпается от лодки, от толпы хищников или со временем. Кипение — приманка: хищники занимают места (slots).
+// невидимо бродит, потом «кипит» у поверхности — выпрыгивают рыбки (особи вида fish), расходятся кольца, вода над
+// косяком рябит (rip — сила пятна ряби, разгорается ещё до кипения), — и рассыпается от лодки, от толпы хищников или
+// со временем. Кипение — приманка: хищники занимают места (slots).
 
 
 function school() {
-  return { on: false, st: '', t: 0, until: 0, x: 0, z: 0, tx: 0, tz: 0, taken: { gull: 0, cormorant: 0, seal: 0 }, crowdT: 0, jumpAcc: 0, ringAcc: 0 };
+  return { on: false, st: '', t: 0, until: 0, x: 0, z: 0, tx: 0, tz: 0, taken: { gull: 0, cormorant: 0, seal: 0 }, crowdT: 0, jumpAcc: 0, ringAcc: 0, rip: 0 };
 }
 
 // кипящий косяк в пределах range от (x, z) со свободным местом для вида sp (или null)
@@ -41,6 +42,14 @@ function scatter(sim, s) {
   startRoam(sim, s);
 }
 
+// кольца от рыбы у поверхности, накопленные в ringAcc
+function rings(sim, s) {
+  for (; s.ringAcc >= 1; s.ringAcc--) {
+    const ang = sim.rng() * 6.28, r = sim.rand(0, 6);
+    sim.addRing(s.x + Math.cos(ang) * r, s.z + Math.sin(ang) * r, sim.rand(0.6, 1.2));
+  }
+}
+
 function jump(sim, s, ctx) {
   const a = sim.spawn('fish');
   if (!a) return;
@@ -52,7 +61,7 @@ function jump(sim, s, ctx) {
   a.size = sim.rand(0.75, 1.1);
   sim.snapPose(a, 'jump');
   sim.emit('splash', 'fish', a.x, a.sy, a.z);
-  sim.addRing(a.x, a.sy, a.z, 0.7);
+  sim.addRing(a.x, a.z, 0.7);
 }
 
 export const fish = {
@@ -74,19 +83,24 @@ export const fish = {
         for (let n = 0; n < 6; n++) {
           const p = spots[Math.floor(sim.rng() * spots.length)], d = Math.hypot(p.x - b.x, p.z - b.z);
           if (d < sim.radius && d > 60) {
-            free.on = true; free.x = p.x; free.z = p.z; free.taken.gull = free.taken.cormorant = free.taken.seal = 0;
+            free.on = true; free.x = p.x; free.z = p.z; free.rip = 0; free.taken.gull = free.taken.cormorant = free.taken.seal = 0;
             startRoam(sim, free, true);
             break;
           }
         }
       }
     }
+    const RP = SCHOOL.ripple;
     for (const s of sim.schools) {
       if (!s.on) continue;
       s.t += dt;
+      // рябь: рыба поднимается перед кипением, у поверхности — полная, рассыпалась — гаснет вслед за косяком
+      const rising = s.st === 'roam' && s.until - s.t < RP.rise;
+      s.rip += ((s.st === 'boil' ? 1 : rising ? RP.riseK : 0) - s.rip) * (1 - Math.exp(-dt / RP.tau));
       if (s.st === 'roam') {
         const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz);
         if (d > 1) { s.x += dx / d * 0.6 * dt; s.z += dz / d * 0.6 * dt; }
+        if (rising) { s.ringAcc += dt * range(sim, SCHOOL.rings) * RP.riseRings; rings(sim, s); }
         if (s.t > s.until) startBoil(sim, s);
         continue;
       }
@@ -97,10 +111,7 @@ export const fish = {
       s.jumpAcc += dt * range(sim, SCHOOL.jumps);
       s.ringAcc += dt * range(sim, SCHOOL.rings);
       for (; s.jumpAcc >= 1; s.jumpAcc--) jump(sim, s, ctx);
-      for (; s.ringAcc >= 1; s.ringAcc--) {
-        const ang = sim.rng() * 6.28, r = sim.rand(0, 6), x = s.x + Math.cos(ang) * r, z = s.z + Math.sin(ang) * r;
-        sim.addRing(x, ctx.surface(x, z), z, sim.rand(0.6, 1.2));
-      }
+      rings(sim, s);
     }
   },
   populate() {},
@@ -112,7 +123,7 @@ export const fish = {
     a.pitch = Math.atan2(a.vy, Math.hypot(a.vx, a.vz));
     if (a.vy < 0 && a.y < a.sy - 0.15) {
       sim.emit('splash', 'fish', a.x, a.sy, a.z);
-      sim.addRing(a.x, a.sy, a.z, 0.8);
+      sim.addRing(a.x, a.z, 0.8);
       sim.kill(a);
     }
   },
@@ -123,7 +134,7 @@ export const fish = {
     if (!s) return;
     if (s.on) for (const sp in sim.pools) for (const a of sim.pools[sp]) if (a.school === s) release(a);
     s.taken.gull = s.taken.cormorant = s.taken.seal = 0;
-    s.on = true; s.x = b.x + Math.sin(b.psi) * 45; s.z = b.z - Math.cos(b.psi) * 45;
+    s.on = true; s.rip = 0; s.x = b.x + Math.sin(b.psi) * 45; s.z = b.z - Math.cos(b.psi) * 45;
     startBoil(sim, s);
   },
   newSchool: school,

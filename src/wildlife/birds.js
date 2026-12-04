@@ -8,6 +8,34 @@ import { boilingNear, claim, release } from './fish.js';
 
 const P = [0, 0, 0];
 
+// Вода под птицей: события land (села), lift (взлетела с воды), patter (шаг разбега), dive — брызги в сцене; кольца.
+// села на воду: всплеск, кольцо и второе, поменьше, вслед; юз — скорость skid гасится в move
+function splashDown(sim, a) {
+  const sy = sim.surface(a);
+  sim.emit('land', a.sp, a.x, sy, a.z);
+  sim.addRing(a.x, a.z, 1); sim.addRing(a.x, a.z, 0.6, 0.3);
+}
+// взлёт с воды: всплеск, кольцо и разбег (patter в move); B — beh вида: run — сколько секунд, step — шаг шлепков
+function liftOff(sim, a, B) {
+  sim.emit('lift', a.sp, a.x, a.y, a.z);
+  sim.addRing(a.x, a.z, 0.9);
+  a.patter = B.run; a.patterT = B.step;
+}
+// разбег: бежит по воде, понемногу поднимаясь (лапы у воды, к концу — на 0.6 м), шлепок каждые B.step с
+function patter(sim, a, dt, B) {
+  if (a.patter <= 0) return;
+  const sy = sim.surface(a), top = sy + 0.1 + 0.5 * (1 - a.patter / B.run);
+  if (a.y > top) { a.y = top; a.vy = Math.min(a.vy, 0.4); }
+  a.patter -= dt; a.patterT -= dt;
+  if (a.patterT <= 0) { a.patterT += B.step; sim.emit('patter', a.sp, a.x, sy, a.z); sim.addRing(a.x, a.z, 0.45); }
+}
+// юз после посадки на воду: скорость a.v гаснет за ~0.6 с
+function skid(a, dt) {
+  if (a.v <= 0.05) return;
+  a.x += Math.sin(a.psi) * a.v * dt; a.z -= Math.cos(a.psi) * a.v * dt;
+  a.v = Math.max(0, a.v - 3 * dt);
+}
+
 // ---- чайка ----------------------------------------------------------------------------------------------------
 // Состояния: soar — парит кругами над колонией (редкие взмахи), transit — летит к цели (next: perch | raft | soar),
 // perch — сидит на камне, причале или буе лицом к ветру, raft — сидит на воде, paddle — ночью отплывает от лодки,
@@ -26,8 +54,8 @@ function enterPerch(sim, a, p) {
   sim.setPose(a, 'perch', 5);
 }
 
-function enterRaft(sim, a) {
-  a.st = 'raft'; a.t = 0; a.until = range(sim, G.stay.raft); a.v = 0; a.vy = 0; a.pitch = 0; a.roll = 0;
+function enterRaft(sim, a, skidV = 0) {
+  a.st = 'raft'; a.t = 0; a.until = range(sim, G.stay.raft); a.v = skidV; a.vy = 0; a.pitch = 0; a.roll = 0;
   sim.setPose(a, 'swim', 5);
 }
 
@@ -67,6 +95,7 @@ function goRest(sim, a, minD) {
 
 function takeOff(sim, a) {
   if (a.perch && a.perch.by === a) a.perch.by = null;
+  if (a.st === 'raft' || a.st === 'paddle') liftOff(sim, a, G);
   a.perch = null;
   a.vy = 2; a.v = 4;
   sim.setPose(a, 'fly', 6);
@@ -209,15 +238,17 @@ const gull = {
           if (Math.hypot(tx - a.x, tz - a.z) < 10) { enterSoar(sim, a, c); break; }
         }
         const dh = Math.hypot(tx - a.x, tz - a.z), d = Math.hypot(dh, ty - a.y);
-        if (a.next !== 'soar' && d < 16) {
+        if (a.next === 'perch' && d < 2.5) {
+          sim.setPose(a, 'flare', 5);
+          if (sim.homeIn(a, tx, ty, tz, dt)) { enterPerch(sim, a, a.perch); a.x = tx; a.y = ty; a.z = tz; }
+        } else if (a.next !== 'soar' && d < 16) {
           // заход на посадку: тормозит, задирает крылья и выпускает лапы
           sim.flyTo(a, tx, ty, tz, Math.max(1.2, G.speed * d / 16), dt, G.turn * 2, false);
           if (d < 9) sim.setPose(a, 'flare', 5);
-          if (d < 0.7 || (a.next === 'raft' && a.y < ty + 0.3 && dh < 1.5)) {
-            if (a.next === 'perch') { enterPerch(sim, a, a.perch); a.x = tx; a.y = ty; a.z = tz; } else { enterRaft(sim, a); }
-          }
+          if (a.next === 'raft' && a.y < ty + 0.3 && dh < 1.5) { splashDown(sim, a); enterRaft(sim, a, Math.min(a.v, 2)); }
         } else {
-          sim.flyTo(a, tx, ty + clamp((d - 16) * 0.3, 0, 25), tz, G.speed, dt, G.turn);
+          // над самой целью (у склона) — снижается, не глядя на землю впереди
+          sim.flyTo(a, tx, ty + clamp((d - 16) * 0.3, 0, 25), tz, G.speed, dt, G.turn, dh < 20 ? 'below' : true);
           flapBursts(sim, a, dt);
         }
         break;
@@ -236,7 +267,8 @@ const gull = {
         break;
       }
       case 'raft': {
-        // сносит ветром по чуть-чуть, клювом к ветру
+        // после посадки — юз; сносит ветром по чуть-чуть, клювом к ветру
+        skid(a, dt);
         if (sim.habitats.toLand(a.x, a.z) > 8) { a.x -= Math.sin(w.dir) * 0.06 * dt; a.z += Math.cos(w.dir) * 0.06 * dt; }
         a.psi = turnTo(a.psi, w.dir, 0.5, dt);
         a.y = sim.surface(a);
@@ -252,7 +284,7 @@ const gull = {
           sim.setPose(a, 'plunge', 8);
           if (a.y < sy + 0.35) {
             a.y = sy + 0.35; a.sub = 2; a.vy = 3;
-            sim.emit('splash', 'gull', a.x, sy, a.z); sim.addRing(a.x, sy, a.z, 1.2);
+            sim.emit('splash', 'gull', a.x, sy, a.z); sim.addRing(a.x, a.z, 1.2); sim.addRing(a.x, a.z, 0.7, 0.3);
           }
           break;
         }
@@ -284,6 +316,8 @@ const gull = {
       }
       default: break;
     }
+    // разбег по воде после взлёта — поверх полёта (держит лапы у воды)
+    if (a.on) patter(sim, a, dt, G);
   },
 
   show(sim, ctx, kind) {
@@ -348,21 +382,26 @@ function cormPerch(sim, a, p) {
   sim.setPose(a, a.sub ? 'dry' : 'perch', 3);
   if (a.sub) a.dive = range(sim, C.dry);
 }
-function cormSwim(sim, a) {
+function cormSwim(sim, a, skidV = 0) {
   a.st = 'swim'; a.t = 0; a.until = range(sim, C.stay.swim); a.dive = range(sim, C.diveEvery);
-  a.v = 0; a.vy = 0; a.pitch = 0; a.roll = 0; a.hidden = false;
+  a.v = skidV; a.vy = 0; a.pitch = 0; a.roll = 0; a.hidden = false;
   sim.setPose(a, 'swim', 5);
 }
 function cormDive(sim, a) {
   a.st = 'under'; a.t = 0; a.hidden = true; a.sub = 1;
   a.until = range(sim, a.school ? C.underBoil : C.under);
-  sim.emit('dive', 'cormorant', a.x, a.y, a.z); sim.addRing(a.x, a.y, a.z, 0.9);
+  sim.emit('dive', 'cormorant', a.x, a.y, a.z); sim.addRing(a.x, a.z, 0.9); sim.addRing(a.x, a.z, 0.55, 0.35);
 }
 function cormFly(sim, a, next, x, z, perch = null) {
   if (a.perch && a.perch.by === a) a.perch.by = null;
   a.perch = perch; if (perch) perch.by = a;
+  const fromWater = a.st === 'swim';
   a.st = 'transit'; a.next = next; a.tx = x; a.tz = z; a.t = 0; a.hidden = false;
-  if (a.v < 3) { a.v = 5; a.vy = 1.5; sim.emit('takeoff', 'cormorant', a.x, a.y, a.z); }
+  if (a.v < 3) {
+    // с воды — разбег по воде, на нём набирает скорость
+    if (fromWater) { liftOff(sim, a, C); a.v = 3; a.vy = 0.3; } else { a.v = 5; a.vy = 1.5; }
+    sim.emit('takeoff', 'cormorant', a.x, a.y, a.z);
+  }
   sim.setPose(a, 'fly', 5);
 }
 // домой на камень (свободная точка колонии) или, если некуда, — на воду у колонии
@@ -454,7 +493,7 @@ const cormorant = {
           a.y = ctx.surface(a.x, a.z); a.psi = sim.rng() * 6.28;
           cormSwim(sim, a); sim.snapPose(a, 'swim'); a.grow = Math.min(a.grow, 0.6);
           if (a.school) a.dive = sim.rand(2, 5);
-          sim.emit('surface', 'cormorant', a.x, a.y, a.z); sim.addRing(a.x, a.y, a.z, 0.6);
+          sim.emit('surface', 'cormorant', a.x, a.y, a.z); sim.addRing(a.x, a.z, 0.6);
         }
         return 0.5;
       }
@@ -469,6 +508,7 @@ const cormorant = {
         a.psi = turnTo(a.psi, ctx.wind.dir, 0.6, dt);
         break;
       case 'swim':
+        skid(a, dt);
         a.x += Math.sin(a.psi) * 0.4 * dt; a.z -= Math.cos(a.psi) * 0.4 * dt;
         if (sim.habitats.toLand(a.x, a.z) < 3) a.psi = wrapPi(a.psi + 2 * dt);
         a.y = sim.surface(a);
@@ -481,15 +521,18 @@ const cormorant = {
         const dh = Math.hypot(tx - a.x, tz - a.z), d = Math.hypot(dh, ty - a.y);
         // низко над водой, над сушей — выше земли; на воду садится «юзом»
         const low = sim.habitats.ground(a.x, a.z) > 0 ? sim.floor(a.x, a.z, a.psi) : 1.5 + a.k * 1.5;
-        if (d < 14) {
+        if (a.next === 'perch' && d < 2.5) {
+          sim.setPose(a, 'flare', 6);
+          if (sim.homeIn(a, tx, ty, tz, dt)) { a.x = tx; a.y = ty; a.z = tz; cormPerch(sim, a, a.perch); }
+        } else if (d < 14) {
           sim.flyTo(a, tx, ty, tz, Math.max(2, C.speed * d / 14), dt, C.turn * 2.5, false);
           if (d < 6) sim.setPose(a, 'flare', 6);
-          if (a.next === 'perch' && d < 0.7) { a.x = tx; a.y = ty; a.z = tz; cormPerch(sim, a, a.perch); }
-          else if (a.next === 'swim' && dh < 2 && a.y < ty + 0.5) { cormSwim(sim, a); sim.emit('splash', 'cormorant', a.x, ty, a.z); }
+          if (a.next === 'swim' && dh < 2 && a.y < ty + 0.5) { splashDown(sim, a); cormSwim(sim, a, Math.min(a.v, 2.5)); }
         } else {
-          sim.flyTo(a, tx, Math.max(ty, low), tz, C.speed, dt, C.turn, true);
+          sim.flyTo(a, tx, Math.max(ty, low), tz, C.speed, dt, C.turn, dh < 20 ? 'below' : true);
           sim.setPose(a, 'fly', 4);
         }
+        patter(sim, a, dt, C);
         break;
       }
       default: break;

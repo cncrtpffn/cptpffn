@@ -37,11 +37,14 @@ function hawkTarget(sim, a, ctx) {
     const ang = sim.rng() * 6.28, r = sim.rand(6, 15);
     a.tx = b.x + Math.cos(ang) * r; a.tz = b.z + Math.sin(ang) * r; a.ty = sim.rand(1, 4);
   } else {
-    for (let n = 0; n < 4; n++) {
+    // над водой не нашлось — к центру охоты (он на воде), а не на камень: иначе взмывает над ним
+    let n = 0;
+    for (; n < 4; n++) {
       const ang = sim.rng() * 6.28, r = sim.rand(0, W.area);
       a.tx = a.cx + Math.cos(ang) * r; a.tz = a.cz + Math.sin(ang) * r;
       if (sim.habitats.toLand(a.tx, a.tz) >= 15) break;
     }
+    if (n === 4) { a.tx = a.cx; a.tz = a.cz; }
     a.ty = range(sim, W.low);
   }
   a.v = Math.max(a.v, range(sim, W.speed) * 0.8);

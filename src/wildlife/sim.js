@@ -1,6 +1,6 @@
 import { SPECIES } from './species.js';
 import { writePose } from './pose.js';
-import { composePose, mulberry32, smoothstep, clamp, wrapPi } from './math.js';
+import { composePose, mulberry32, smoothstep, clamp, wrapPi, turnTo } from './math.js';
 import { BIRDS } from './birds.js';
 import { LANDBIRDS } from './landbirds.js';
 import { fish, release } from './fish.js';
@@ -13,6 +13,8 @@ import { SCHOOL } from './species.js';
 //   const sim = createWildlifeSim({ habitats, caps, radius, seed });
 //   sim.bind(sp, { matrix, pose, look, color });   // массивы InstancedMesh вида sp (матрицы 16, позы 4, цвета 3)
 //   sim.update(dt, ctx);                           // dt = 0 — пауза: ничего не меняется
+//   sim.bind('ring', { matrix, mark });          // метки на воде: кольца, за ними пятна ряби косяков (mark — по 2:
+//                                                  // прозрачность и вид, 0 — кольцо, 1 — рябь); высоту даёт шейдер воды
 //   sim.count[sp] — сколько особей записано подряд с 0; sim.events — всплески, взлёты, крики за кадр; sim.stats
 //
 // ctx (один объект, сцена обновляет поля каждый кадр):
@@ -33,7 +35,7 @@ function agent(sp) {
     phase: 0, yaw: 0, yawT: 0, pose: Object.fromEntries(POSE_KEYS.map((k) => [k, 0])), target: null, rate: 3,
     grow: 1, size: 1, tint: [1, 1, 1], k: 0, home: null, perch: null, tx: 0, ty: 0, tz: 0,
     cx: 0, cz: 0, r: 20, h: 15, dir: 1, theta: 0, until: 0, flap: 0, side: 0, surfAge: 0, sy: 0, next: '',
-    vx: 0, vz: 0, hidden: false, school: null, sub: 0, dive: 0, wary: 0,
+    vx: 0, vz: 0, hidden: false, school: null, sub: 0, dive: 0, wary: 0, patter: 0, patterT: 0,
   };
 }
 
@@ -60,7 +62,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
   const pools = {}, bound = {}, count = {};
   for (const sp in caps) { if (NOT_AGENTS.has(sp)) continue; pools[sp] = Array.from({ length: caps[sp] }, () => agent(sp)); count[sp] = 0; }
   // кольца на воде (от рыбы, нырков) и косяки — не особи: свои пулы
-  const rings = Array.from({ length: caps.ring ?? 0 }, () => ({ on: false, x: 0, y: 0, z: 0, t: 0, life: 1, size: 1, grow: 0.7, age: 0 }));
+  const rings = Array.from({ length: caps.ring ?? 0 }, () => ({ on: false, x: 0, z: 0, t: 0, life: 1, size: 1, grow: 0.7 }));
   count.ring = 0;
   const schools = Array.from({ length: caps.school ?? 0 }, () => fish.newSchool());
   const events = { n: 0, list: Array.from({ length: 64 }, () => ({ type: '', sp: '', x: 0, y: 0, z: 0 })) };
@@ -82,7 +84,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     spawn(sp) {
       const a = pools[sp].find((p) => !p.on);
       if (!a) return null;
-      a.on = true; a.st = ''; a.t = 0; a.hidden = false; a.school = null; a.sub = 0; a.wary = 0; a.next = ''; a.vx = a.vz = 0; a.think = rng() * 0.5; a.grow = sim.initial ? 1 : 0;
+      a.on = true; a.st = ''; a.t = 0; a.hidden = false; a.school = null; a.sub = 0; a.wary = 0; a.next = ''; a.vx = a.vz = 0; a.patter = 0; a.think = rng() * 0.5; a.grow = sim.initial ? 1 : 0;
       a.k = rng(); a.size = 0.92 + 0.16 * rng(); a.phase = rng() * 6.28; a.yaw = a.yawT = 0;
       a.home = null; a.perch = null; a.v = 0; a.vy = 0; a.pitch = a.roll = 0; a.flap = 0; a.surfAge = 0;
       a.tint[0] = a.tint[1] = a.tint[2] = 1;
@@ -109,12 +111,13 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       if (a.school) release(a);
       a.on = false; a.perch = null; a.home = null;
     },
-    // кольцо на воде: size — множитель радиуса; гаснет при волне (ringFade)
-    addRing(x, y, z, size = 1) {
+    // кольцо на воде: size — множитель радиуса, delay — через сколько секунд появится; гаснет при волне (ringFade).
+    // Высоты нет: кольцо лежит на волне, его смещает шейдер воды (water.surface)
+    addRing(x, z, size = 1, delay = 0) {
       if (sim.ringFade <= 0.01) return;
       const r = rings.find((q) => !q.on);
       if (!r) return;
-      r.on = true; r.x = x; r.y = y; r.z = z; r.t = 0; r.age = 0; r.size = size;
+      r.on = true; r.x = x; r.z = z; r.t = -delay; r.size = size;
       r.life = sim.rand(SCHOOL.ring.life[0], SCHOOL.ring.life[1]); r.grow = sim.rand(SCHOOL.ring.grow[0], SCHOOL.ring.grow[1]);
     },
     setPose(a, name, rate = 3) { a.target = SPECIES[a.sp].poses[name]; a.rate = rate; },
@@ -148,7 +151,8 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       return a.sy ?? 0;
     },
     // Полёт к точке: поворот с ограниченной скоростью и креном, набор высоты, уход от рангоута и камеры.
-    // floorOn — держаться выше земли (на заходе на посадку выключается); toBoat — садится на лодку (рангоут не обходит)
+    // floorOn — держаться выше земли (на заходе на посадку выключается; 'below' — только над землёй под собой, без
+    // взгляда вперёд: над самой целью у склона); toBoat — садится на лодку (рангоут не обходит)
     flyTo(a, tx, ty, tz, v, dt, turn, floorOn = true, toBoat = false) {
       const want = Math.atan2(tx - a.x, -(tz - a.z));
       const w = clamp(wrapPi(want - a.psi) * 1.6, -turn, turn);
@@ -160,9 +164,23 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
       a.vy += (vy - a.vy) * Math.min(1, dt * 3);
       a.y += a.vy * dt;
       a.pitch += (Math.atan2(a.vy, Math.max(2, a.v)) * 0.7 - a.pitch) * Math.min(1, dt * 4);
-      if (floorOn) { const f = sim.floor(a.x, a.z, a.psi); if (a.y < f) a.y += (f - a.y) * Math.min(1, dt * 6); }
+      if (floorOn) {
+        const f = floorOn === 'below' ? sim.floor(a.x, a.z, a.psi, 2, 1.5, 0) : sim.floor(a.x, a.z, a.psi);
+        if (a.y < f) a.y += (f - a.y) * Math.min(1, dt * 6);
+      }
       if (!toBoat) sim.avoid(a, sim.ctx.boat.x, sim.ctx.boat.y + 4.5, sim.ctx.boat.z, 6);
       sim.avoid(a, sim.ctx.cam.x, sim.ctx.cam.y, sim.ctx.cam.z, 6);
+    },
+    // последние метры посадки — прямо в точку с торможением: по кругу на малой скорости в неё не попасть
+    // (радиус разворота больше порога посадки). true — на месте
+    homeIn(a, tx, ty, tz, dt) {
+      const dx = tx - a.x, dy = ty - a.y, dz = tz - a.z, d = Math.hypot(dx, dy, dz);
+      const st = Math.min(d, Math.max(1, d * 1.6) * dt);
+      if (d > 1e-4) { a.x += dx / d * st; a.y += dy / d * st; a.z += dz / d * st; }
+      if (Math.hypot(dx, dz) > 0.3) a.psi = turnTo(a.psi, Math.atan2(dx, -dz), 6, dt);
+      const k = Math.min(1, dt * 5);
+      a.pitch *= 1 - k; a.roll *= 1 - k; a.v = st / Math.max(dt, 1e-4); a.vy = 0;
+      return d - st < 0.05;
     },
     avoid(a, x, y, z, r) {
       const dx = a.x - x, dy = a.y - y, dz = a.z - z, d = Math.hypot(dx, dy, dz);
@@ -198,10 +216,17 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     let n = 0;
     if (b) {
       for (const r of rings) {
-        if (!r.on) continue;
+        if (!r.on || r.t < 0) continue;
         const rad = (SCHOOL.ring.r0 + r.grow * r.t) * r.size, k = r.t / r.life;
-        composePose(b.matrix, n * 16, r.x, r.y + 0.03, r.z, 0, 0, 0, rad);
-        b.alpha[n] = (1 - k) * (1 - 0.5 * k) * 0.9 * sim.ringFade;
+        composePose(b.matrix, n * 16, r.x, 0, r.z, 0, 0, 0, rad);
+        b.mark[n * 2] = (1 - k) * (1 - 0.5 * k) * 0.9 * sim.ringFade; b.mark[n * 2 + 1] = 0;
+        n++;
+      }
+      // рябь над косяком у поверхности
+      for (const s of schools) {
+        if (!s.on || s.rip * sim.ringFade < 0.01) continue;
+        composePose(b.matrix, n * 16, s.x, 0, s.z, 0, 0, 0, SCHOOL.ripple.r);
+        b.mark[n * 2] = s.rip * sim.ringFade; b.mark[n * 2 + 1] = 1;
         n++;
       }
     }
@@ -228,8 +253,7 @@ export function createWildlifeSim({ habitats, caps, radius = 350, seed = 1, dens
     for (const r of rings) {
       if (!r.on) continue;
       r.t += dt;
-      if (r.t > r.life) { r.on = false; continue; }
-      if (++r.age % 8 === 0 && sim.boatDist(r.x, r.z) < 216) r.y = ctx.surface(r.x, r.z);
+      if (r.t > r.life) r.on = false;
     }
     for (const sp in pools) BEHAVIORS[sp]?.tick?.(sim, dt, ctx);
     budget = 24; stats.thinks = 0;

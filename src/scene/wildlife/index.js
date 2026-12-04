@@ -3,7 +3,7 @@ import { createWildlifeSim, densityLimit } from '../../wildlife/sim.js';
 import { buildHabitats } from '../../wildlife/habitats.js';
 import { CAPS, SPECIES } from '../../wildlife/species.js';
 import { buildModel, ringGeometry } from './models.js';
-import { createCreatureMesh, createRingMesh } from './material.js';
+import { createCreatureMesh, createMarksMesh } from './material.js';
 import { markBoatStencil } from '../boat-compass.js';
 import { BUOY_PERCH } from '../environment.js';
 import { BOAT_PERCHES } from '../boat-mesh.js';
@@ -38,10 +38,11 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
     meshes.push(mesh); bySp[sp] = mesh;
   }
 
-  const rings = createRingMesh(ringGeometry(), caps.ring);
+  // метки на воде: кольца и пятна ряби косяков
+  const rings = createMarksMesh(ringGeometry(), caps.ring + caps.school, water.surface);
   rings.name = 'wildlife-rings';
   rings.count = 0;
-  core.bind('ring', { matrix: rings.instanceMatrix.array, alpha: rings.geometry.attributes.aAlpha.array });
+  core.bind('ring', { matrix: rings.instanceMatrix.array, mark: rings.geometry.attributes.aMark.array });
   meshes.push(rings);
 
   // отладка: места посадки (красные), вода у колоний (синие), центры колоний (жёлтые)
@@ -68,16 +69,24 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
     boat: { x: 0, y: 0, z: 0, psi: 0, u: 0, heel: 0, capsized: false }, wind: { dir: 0, speed: 0 }, sunElev: 0,
     cam: { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1 }, anchors, surface, ground: habitats.ground, seaH: 0,
   };
-  // всплески от рыбы, нырков и посадок на воду — капли общей системы частиц (источник fauna)
-  const SPLASH = { fish: [5, 0.6, 1.6], gull: [12, 1.2, 2.6], cormorant: [9, 1, 2.2], seal: [16, 1.4, 2.8] };
+  // всплески — капли общей системы частиц (источник fauna): [капель, разлёт м/с, вверх м/с] по событию и виду.
+  // splash — прыжок рыбы, нырок чайки за рыбой, тюлень с камня; dive — нырок; land — птица села на воду;
+  // lift — взлёт с воды; patter — шаг разбега по воде
+  const SPLASH = {
+    splash: { fish: [5, 0.6, 1.6], gull: [12, 1.2, 2.6], seal: [16, 1.4, 2.8] },
+    dive: { cormorant: [5, 1, 2.2], seal: [10, 1.4, 2.8] },
+    land: { gull: [8, 1.1, 1.5], cormorant: [10, 1.3, 1.7] },
+    lift: { gull: [10, 1, 2], cormorant: [8, 1, 1.8] },
+    patter: { gull: [3, 0.5, 1.2], cormorant: [3, 0.6, 1.3] },
+  };
   function splashes() {
     const k = particles?.amount?.('fauna') ?? 0;
     if (!k) return;
     for (let i = 0; i < core.events.n; i++) {
-      const e = core.events.list[i];
-      if (e.type !== 'splash' && e.type !== 'dive') continue;
-      const [n, spread, up] = SPLASH[e.sp] ?? SPLASH.fish;
-      for (let j = Math.round(n * k * (e.type === 'dive' ? 0.6 : 1)); j > 0; j--) {
+      const e = core.events.list[i], s = SPLASH[e.type]?.[e.sp];
+      if (!s) continue;
+      const [n, spread, up] = s;
+      for (let j = Math.round(n * k); j > 0; j--) {
         const a = Math.random() * 6.28, r = Math.random() * spread;
         particles.drop.emit(e.x, e.y + 0.05, e.z, Math.cos(a) * r, up * (0.6 + Math.random() * 0.6), Math.sin(a) * r,
           0.6 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
@@ -106,7 +115,7 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
     if (dt > 0) {
       splashes();
       rings.count = core.count.ring; rings.visible = rings.count > 0;
-      if (rings.count) { rings.instanceMatrix.needsUpdate = true; rings.geometry.attributes.aAlpha.needsUpdate = true; }
+      if (rings.count) { rings.instanceMatrix.needsUpdate = true; rings.geometry.attributes.aMark.needsUpdate = true; }
       for (const sp of SPECIES_ON) {
         const m = bySp[sp], n = core.count[sp];
         m.count = n; m.visible = n > 0;

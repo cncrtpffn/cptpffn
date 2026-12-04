@@ -530,7 +530,41 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     };
     mesh.material = plain(mat);
     far.material = plain(farMat);
+    surface.uniforms.uSurfaceOn.value = 0;
   }
 
-  return { mesh, far, update, edgeAt, degrade, uniforms, settings, surf, reflection };
+  // Поверхность ближней воды для других материалов (кольца и рябь живности): vec3 waterDisp(vec2 p) — смещение
+  // точки p, как у вершины воды в p (те же волны, гашение у берега, край сетки, отсечение коротких волн по шагу
+  // сетки aCell). Униформы — ссылки на униформы воды (и uTime — время волн, для анимации рисунка);
+  // uSurfaceOn = 0 — вода упала в плоскую (degrade)
+  const surface = {
+    uniforms: {
+      uSurfaceOn: { value: 1 }, uWaterGrid: { value: new THREE.Vector2(cell, focus) },
+      ...Object.fromEntries(['uWave', 'uWaveAQ', 'uWaveCount', 'uCenter', 'uRadius', 'uShoreTex', 'uShoreBounds', 'uShoreDepth', 'uTime'].map((k) => [k, uniforms[k]])),
+    },
+    glsl: `
+      uniform vec4 uWave[${MAX_COMP}]; uniform vec2 uWaveAQ[${MAX_COMP}]; uniform int uWaveCount;
+      uniform vec2 uCenter; uniform float uRadius; uniform float uSurfaceOn; uniform vec2 uWaterGrid;
+      ${SHORE_DAMP_GLSL}
+      vec3 waterDisp(vec2 p) {
+        // доля полуразмера m до раздвигания колец сетки: h(m) = focus·m + (1 − focus)·m³ — Ньютоном от m = 1
+        // (h выпуклая, сходится сверху); шаг сетки в точке — cell·h'(m)
+        vec2 o = abs(p - uCenter);
+        float u = min(1.0, max(o.x, o.y) / uRadius), f = uWaterGrid.y, m = 1.0;
+        for (int k = 0; k < 4; k++) m -= (f * m + (1.0 - f) * m * m * m - u) / (f + 3.0 * (1.0 - f) * m * m);
+        float cellW = uWaterGrid.x * (f + 3.0 * (1.0 - f) * m * m);
+        float edge = (1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(p - uCenter))) * shoreDampAt(p) * uSurfaceOn;
+        vec3 disp = vec3(0.0);
+        for (int i = 0; i < ${MAX_COMP}; i++) {
+          if (i >= uWaveCount) break;
+          float th = uWave[i].z * dot(uWave[i].xy, p) - uWave[i].w;
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * cellW / 3.14159265));
+          disp.xz += uWaveAQ[i].y * a * uWave[i].xy * cos(th);
+          disp.y += a * sin(th);
+        }
+        return disp * edge;
+      }`,
+  };
+
+  return { mesh, far, update, edgeAt, degrade, uniforms, settings, surf, reflection, surface };
 }

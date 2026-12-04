@@ -367,5 +367,6 @@ export function buildModel(sp) {
   return { geometry: b.geometry(), rig, tris: b.pos.length / 9 };
 }
 
-// Кольцо на воде от рыбы: плоское, нормаль вверх (меш и прозрачность — в шаге 3)
-export const ringGeometry = () => new THREE.RingGeometry(0.72, 1, 24).rotateX(-Math.PI / 2);
+// Метка на воде (кольцо, пятно ряби): единичный диск, нормаль вверх; рисунок — в шейдере (material.js). Кольца
+// по радиусу — чтобы диск ложился на волну (вершины смещает шейдер воды)
+export const ringGeometry = () => new THREE.RingGeometry(0, 1, 28, 6).rotateX(-Math.PI / 2);
