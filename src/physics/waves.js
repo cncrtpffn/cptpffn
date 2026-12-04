@@ -1,7 +1,7 @@
 import { G, DEG, SEA } from '../config.js';
 import { wrapPi } from './wind.js';
 
-const N = 8;                 // компонент в одной системе волн
+const N = 8;                 // компонент в одной системе волн (номер системы компоненты — i >> 3, так же в шейдере)
 const MAX_TRAINS = 4;        // всего систем (одна из них может догасать при переполнении)
 const MAX_ACTIVE = 3;        // систем, которые затухают в обычном темпе
 export const MAX_COMP = N * MAX_TRAINS;
@@ -41,6 +41,12 @@ export class Waves {
     this.sigHeight = 0;
     this.targetHeight = 0;
     this.damp = null; // гашение у берега, см. _disp
+    // укрытие рельефом (src/physics/shelter.js, createShelterField): множитель компонент по системе волн —
+    // mix(волна A, волна B, селектор системы). null — прежний путь, бит в бит
+    this.field = null;
+    this.trainSel = new Float32Array(MAX_TRAINS); // селекторы систем по порядку this.trains (униформа uTrainSel)
+    this.selMean = 0;                             // селектор, взвешенный по энергии (пена, рябь)
+    this._s4 = [0, 0, 0, 0];
     this.targetLambda = 12;
     this.windDir = 0;
     this.stableDir = 0;      // последнее устоявшееся направление ветра
@@ -79,6 +85,7 @@ export class Waves {
     this.stableLambda = this.targetLambda;
     this.stableT = 0;
     this.trains = [this._makeTrain(this.windDir, this.targetLambda, this.targetHeight)];
+    this._slots(0, true);
     this._rebuild();
   }
 
@@ -95,6 +102,7 @@ export class Waves {
       t.h = s.h; t.fading = false;
       return t;
     });
+    this._slots(0, true);
     this._rebuild();
   }
 
@@ -123,7 +131,7 @@ export class Waves {
   }
 
   _makeTrain(dir, lambda, h) {
-    const t = { dir, lambda, h, fading: false,
+    const t = { dir, lambda, h, fading: false, sel: 0,
       dirX: new Float32Array(N), dirZ: new Float32Array(N), k: new Float32Array(N),
       omega: new Float32Array(N), phase: new Float32Array(N),
       lamFrac: new Float32Array(N), ampFrac: new Float32Array(N), dirOff: new Float32Array(N) };
@@ -153,10 +161,42 @@ export class Waves {
     }
   }
 
+  // Слоты укрытия: контроллеру — приоритетное направление (текущая система) и энергия на слотах;
+  // селекторы систем идут к своему слоту за selTime (instant — сразу).
+  _slots(dt, instant = false) {
+    const f = this.field;
+    if (!f || !this.trains.length) return;
+    const e = [0, 0];
+    for (const t of this.trains) { const h2 = t.h * t.h; e[0] += h2 * (1 - t.sel); e[1] += h2 * t.sel; }
+    f.waveUpdate(this.trains[this.trains.length - 1].dir / DEG, e);
+    const step = instant ? 1 : dt / f.params.selTime;
+    for (const t of this.trains) {
+      const target = f.waveSlot(t.dir / DEG);
+      t.sel = target ? Math.min(1, t.sel + step) : Math.max(0, t.sel - step);
+    }
+  }
+
+  // RMS множителя укрытия по системам в точке (0..1): для внешних потребителей (брызги, частицы)
+  scaleAt(x, z) {
+    const f = this.field;
+    if (!f || !f.enabled) return 1;
+    const s = f.waveAt(x, z, this._s4);
+    let e = 0, em = 0;
+    for (const t of this.trains) {
+      const m = s[0] + (s[1] - s[0]) * t.sel, h2 = t.h * t.h;
+      e += h2; em += h2 * m * m;
+    }
+    return e > 1e-9 ? Math.sqrt(em / e) : (s[0] + s[1]) / 2;
+  }
+
   _rebuild() {
     let e = 0;
     for (const t of this.trains) e += t.h * t.h;
     this.sigHeight = Math.sqrt(e);
+    let sm = 0;
+    this.trainSel.fill(0);
+    this.trains.forEach((t, n) => { this.trainSel[n] = t.sel; sm += t.h * t.h * t.sel; });
+    this.selMean = e > 1e-9 ? sm / e : (this.trains.length ? this.trains[this.trains.length - 1].sel : 0);
     let j = 0;
     for (const t of this.trains) {
       // бюджет крутизны делится по доле энергии: Σ q·k·a = STEEPNESS без скачков
@@ -177,6 +217,7 @@ export class Waves {
     this.time += dt;
     if (this.manual) {
       for (const t of this.trains) for (let i = 0; i < N; i++) t.phase[i] += t.omega[i] * dt;
+      this._slots(dt);
       this._rebuild();
       return;
     }
@@ -204,6 +245,7 @@ export class Waves {
         // все слоты заняты — ждём, пока она догаснет, без рывка
         if (this.trains.length < MAX_TRAINS) {
           cur = this._makeTrain(this.stableDir, this.stableLambda, 0);
+          if (this.field) cur.sel = this.field.waveSlot(this.stableDir / DEG); // при нулевой высоте подмена слота не видна
           this.trains.push(cur);
         }
       }
@@ -222,12 +264,14 @@ export class Waves {
       for (let i = 0; i < N; i++) t.phase[i] += t.omega[i] * dt;
     }
     this.trains = this.trains.filter((t) => t === cur || t.h > DROP_H);
+    this._slots(dt);
     this._rebuild();
   }
 
   // Смещение Герстнера в точке параметризации p.
   // damp(x, z) → множитель 0..1 (необязательно): гашение волн у берега, задаётся снаружи.
   _disp(px, pz, out) {
+    if (this.field && this.field.enabled) return this._dispField(px, pz, out);
     let dx = 0, dz = 0, y = 0;
     for (let i = 0; i < this.count; i++) {
       const th = this.k[i] * (this.dirX[i] * px + this.dirZ[i] * pz) - this.phase[i];
@@ -238,6 +282,23 @@ export class Waves {
     }
     const m = this.damp ? this.damp(px, pz) : 1;
     out.dx = dx * m; out.dz = dz * m; out.y = y * m;
+    return out;
+  }
+
+  // То же с укрытием: компонента системы n умножается на mix(волна A, волна B, селектор n) в точке
+  _dispField(px, pz, out) {
+    const s = this.field.waveAt(px, pz, this._s4), sel = this.trainSel;
+    let dx = 0, dz = 0, y = 0;
+    for (let i = 0; i < this.count; i++) {
+      const m = s[0] + (s[1] - s[0]) * sel[i >> 3];
+      const th = this.k[i] * (this.dirX[i] * px + this.dirZ[i] * pz) - this.phase[i];
+      const c = Math.cos(th) * m, sn = Math.sin(th) * m;
+      dx += this.q[i] * this.amp[i] * this.dirX[i] * c;
+      dz += this.q[i] * this.amp[i] * this.dirZ[i] * c;
+      y += this.amp[i] * sn;
+    }
+    const d = this.damp ? this.damp(px, pz) : 1;
+    out.dx = dx * d; out.dz = dz * d; out.y = y * d;
     return out;
   }
 
@@ -266,8 +327,10 @@ export class Waves {
   // Считается в точке параметризации, без обратной итерации: для брызг точности хватает.
   steepAt(x, z) {
     let s = 0;
+    const f = this.field && this.field.enabled ? this.field.waveAt(x, z, this._s4) : null;
     for (let i = 0; i < this.count; i++) {
-      s += this.k[i] * this.amp[i] * Math.sin(this.k[i] * (this.dirX[i] * x + this.dirZ[i] * z) - this.phase[i]);
+      const m = f ? f[0] + (f[1] - f[0]) * this.trainSel[i >> 3] : 1;
+      s += m * this.k[i] * this.amp[i] * Math.sin(this.k[i] * (this.dirX[i] * x + this.dirZ[i] * z) - this.phase[i]);
     }
     return s * (this.damp ? this.damp(x, z) : 1);
   }

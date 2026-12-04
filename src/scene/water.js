@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAX_COMP } from '../physics/waves.js';
-import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, WAKE_POINTS, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL } from './water-fx.js';
+import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, WAKE_POINTS, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL, shelterGlsl } from './water-fx.js';
 import { wrapPi } from '../physics/wind.js';
 import { SKY_UNIFORMS_GLSL, SKY_COLOR_GLSL } from './sky.js';
 
@@ -57,17 +57,19 @@ const WATER_SHADOW_GLSL = (taps) => `
 // склоне сильнее (uRippleHigh), в ложбине и на подветренном — слабее (uRippleLow); uRippleModH — доля высоты
 // против склона. Высота и склон нормированы суммой амплитуд, так что у берега и вдали не зависят от гашения.
 // waterN — мировая нормаль, по ней же отражения.
-const WAVE_NORMAL_GLSL = `
+// sh — с укрытием рельефом (shelterGlsl): компоненты умножаются на множитель своей системы волн;
+// без него исходник байт в байт прежний.
+const waveNormalGlsl = (sh) => `
   vec3 waterN;
   float rippleMod;
   {
-    float fw = length(fwidth(vWaveP));
+    float fw = length(fwidth(vWaveP));${sh ? ' vec4 shs = shelterAt(vWaveP);' : ''}
     vec3 nd = vec3(0.0);
     float hs = 0.0, asum = 0.0, ak = 0.0; vec2 gs = vec2(0.0);
     float kMod = 6.2831853 / max(uRippleModMin, 1e-3);
     for (int i = 0; i < ${MAX_COMP}; i++) {
       if (i >= uWaveCount) break;
-      float fade = 1.0 - smoothstep(1.0, 3.0, uWave[i].z * fw);
+      float fade = 1.0 - smoothstep(1.0, 3.0, uWave[i].z * fw)${sh ? ' * shelterWave(shs, i)' : ''};
       float wa = uWave[i].z * uWaveAQ[i].x * fade;
       if (wa == 0.0) continue;
       float th = uWave[i].z * dot(uWave[i].xy, vWaveP) - uWave[i].w;
@@ -153,7 +155,7 @@ const RIDGE_GLSL = `
 // к краю реже, число вершин то же.
 // wake — кильватерный след (wake.js): лента «кружевом» за кормой на ближней воде.
 // sky — из createSky: его униформы палитры подключаются по ссылке; planar — из createPlanarReflection.
-export function createWater(waves, { size = 440, segments = 176, focus = 0.35, shoreMap, shadowCamera, shadowTaps = 8, wake, sky, planar } = {}) {
+export function createWater(waves, { size = 440, segments = 176, focus = 0.35, shoreMap, shadowCamera, shadowTaps = 8, wake, sky, planar, shelter = null } = {}) {
   const geo = new THREE.PlaneGeometry(size, size, segments, segments);
   geo.rotateX(-Math.PI / 2);
   const cell = size / segments;
@@ -273,6 +275,16 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     path: true, pathStrength: 3, pathWidth: 1,
     sparkles: true, sparkleCalmStrength: 0.1, sparkleStormStrength: 3, sparkleStormWind: 19, sparkleCalm: 8, sparkleGrowth: 0.03 };
 
+  // укрытие рельефом: текстура поля, униформы и GLSL — только если поле есть (иначе шейдеры прежние)
+  const SH = shelter ? shelterGlsl(shelter) : '';
+  const WAVE_NORMAL = waveNormalGlsl(!!shelter);
+  let shelterTex = null, shelterVersion = -1;
+  if (shelter) {
+    shelterTex = new THREE.DataTexture(shelter.data, shelter.W, shelter.W, THREE.RGBAFormat, THREE.UnsignedByteType);
+    shelterTex.magFilter = shelterTex.minFilter = THREE.LinearFilter;
+    shelterTex.wrapS = shelterTex.wrapT = THREE.ClampToEdgeWrapping;
+    Object.assign(uniforms, { uShelterTex: { value: shelterTex }, uShelterRt: { value: new THREE.Vector4() }, uTrainSel: { value: new THREE.Vector4() } });
+  }
   const WAVE_UNIFORMS = `
     uniform vec4 uWave[${MAX_COMP}]; uniform vec2 uWaveAQ[${MAX_COMP}]; uniform int uWaveCount;
     varying vec2 vWaveP;`;
@@ -287,13 +299,13 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
       .replace('#include <common>', `#include <common>
         ${WAVE_UNIFORMS} uniform vec2 uCenter; uniform float uRadius; attribute float aCell;
         varying vec3 vWaterPos;
-        ${SHORE_DAMP_GLSL}`)
+        ${SHORE_DAMP_GLSL}${SH}`)
       // beginnormal_vertex идёт раньше begin_vertex: здесь и смещение, и аналитическая нормаль
       .replace('#include <beginnormal_vertex>', `
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
         float edge = 1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(wp.xz - uCenter));
         // у берега волны затухают по глубине (как waves.damp на CPU): не выходят пластами на пляж
-        edge *= shoreDampAt(wp.xz);
+        edge *= shoreDampAt(wp.xz);${shelter ? ' vec4 shs = shelterAt(wp.xz);' : ''}
         vec3 disp = vec3(0.0); vec3 nd = vec3(0.0);
         for (int i = 0; i < ${MAX_COMP}; i++) {
           if (i >= uWaveCount) break;
@@ -301,7 +313,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
           float c = cos(th), s = sin(th);
           // волны короче ~2 местных ячеек сетка не передаёт (Найквист: λ = 2·шаг) — вершины ловят их
           // вразнобой и гребень зубчатый. В геометрии они гаснут, в свете остаются (нормаль по пикселю)
-          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * aCell / 3.14159265));
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * aCell / 3.14159265))${shelter ? ' * shelterWave(shs, i)' : ''};
           float wa = uWave[i].z * a;
           disp.xz += uWaveAQ[i].y * a * uWave[i].xy * c;
           disp.y += a * s;
@@ -317,7 +329,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         ${WAVE_UNIFORMS} uniform vec2 uCenter; uniform float uRadius; varying vec3 vWaterPos;
-        ${SHORE_DAMP_GLSL} ${SURF_PARS} ${WAKE_PARS} ${REFLECT_PARS}`)
+        ${SHORE_DAMP_GLSL}${SH} ${SURF_PARS} ${WAKE_PARS} ${REFLECT_PARS}`)
       // мелководье и пена прибоя; буруны гаснут к краю ближней воды — за ним дальняя вода рисует только кромку
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec4 sh = shoreInfo(vWaveP);
@@ -340,7 +352,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
       // интерполяция давала грани. Точка параметризации интерполируется линейно — для света хватает.
       // К краю сетки гаснет только смещение, свет волн продолжается в дальнем кольце без шва
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        ${WAVE_NORMAL_GLSL}`)
+        ${WAVE_NORMAL}`)
       // отражения — до тени: тень на воде остаётся читаемой
       .replace('#include <opaque_fragment>', `
         outgoingLight = skyReflect(outgoingLight, waterN, vWaterPos, 1.0 - waterFoam);
@@ -354,7 +366,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         #include <opaque_fragment>`);
   };
   // чтобы кэш шейдера различал материал с инъекцией
-  mat.customProgramCacheKey = () => `cozy-water-${shadowTaps}`;
+  mat.customProgramCacheKey = () => `cozy-water-${shadowTaps}${shelter ? '-sh' : ''}`;
 
   const mesh = new THREE.Mesh(geo, mat);
   // встроенную тень не берём: её считает waterShadow()
@@ -380,7 +392,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         vWaveP = (modelMatrix * vec4(position, 1.0)).xz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        ${WAVE_UNIFORMS} ${SHORE_DAMP_GLSL} ${SURF_PARS} ${REFLECT_PARS}`)
+        ${WAVE_UNIFORMS} ${SHORE_DAMP_GLSL}${SH} ${SURF_PARS} ${REFLECT_PARS}`)
       // мелководье и пена у кромки — как у ближней воды, без бурунов
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec4 sh = shoreInfo(vWaveP);
@@ -389,7 +401,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, farFoam);
         float rippleK = 1.0 - farFoam;`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        ${WAVE_NORMAL_GLSL}`)
+        ${WAVE_NORMAL}`)
       // те же отражения, иначе на стыке с ближней водой видна граница яркости
       .replace('#include <opaque_fragment>', `
         outgoingLight = skyReflect(outgoingLight, waterN, vec3(vWaveP.x, -0.08, vWaveP.y), 1.0 - farFoam);
@@ -398,7 +410,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         outgoingLight = ridgeOverlay(outgoingLight, vWaveP);
         #include <opaque_fragment>`);
   };
-  farMat.customProgramCacheKey = () => 'cozy-water-far';
+  farMat.customProgramCacheKey = () => `cozy-water-far${shelter ? '-sh' : ''}`;
   const far = new THREE.Mesh(
     new THREE.RingGeometry(size * 0.5 * 0.97, 3000, 64, 1).rotateX(-Math.PI / 2),
     farMat,
@@ -472,6 +484,11 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     far.position.set(sx, -0.08, sz);
     uniforms.uCenter.value.set(sx, sz);
     uniforms.uWaveCount.value = w.count;
+    if (shelter) {
+      if (shelter.version !== shelterVersion) { shelterVersion = shelter.version; shelterTex.needsUpdate = true; }
+      uniforms.uShelterRt.value.set(shelter.windMix, w.selMean, 0, (shelter.enabled ? 1 : 0) + 2 * shelter.overlay);
+      uniforms.uTrainSel.value.fromArray(w.trainSel);
+    }
     for (let i = 0; i < MAX_COMP; i++) {
       uniforms.uWave.value[i].set(w.dirX[i], w.dirZ[i], w.k[i], w.phase[i]);
       uniforms.uWaveAQ.value[i].set(w.amp[i], w.q[i]);
@@ -540,12 +557,13 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
   const surface = {
     uniforms: {
       uSurfaceOn: { value: 1 }, uWaterGrid: { value: new THREE.Vector2(cell, focus) },
-      ...Object.fromEntries(['uWave', 'uWaveAQ', 'uWaveCount', 'uCenter', 'uRadius', 'uShoreTex', 'uShoreBounds', 'uShoreDepth', 'uTime'].map((k) => [k, uniforms[k]])),
+      ...Object.fromEntries(['uWave', 'uWaveAQ', 'uWaveCount', 'uCenter', 'uRadius', 'uShoreTex', 'uShoreBounds', 'uShoreDepth', 'uTime',
+        ...(shelter ? ['uShelterTex', 'uShelterRt', 'uTrainSel'] : [])].map((k) => [k, uniforms[k]])),
     },
     glsl: `
       uniform vec4 uWave[${MAX_COMP}]; uniform vec2 uWaveAQ[${MAX_COMP}]; uniform int uWaveCount;
       uniform vec2 uCenter; uniform float uRadius; uniform float uSurfaceOn; uniform vec2 uWaterGrid;
-      ${SHORE_DAMP_GLSL}
+      ${SHORE_DAMP_GLSL}${SH}
       vec3 waterDisp(vec2 p) {
         // доля полуразмера m до раздвигания колец сетки: h(m) = focus·m + (1 − focus)·m³ — Ньютоном от m = 1
         // (h выпуклая, сходится сверху); шаг сетки в точке — cell·h'(m)
@@ -553,12 +571,12 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         float u = min(1.0, max(o.x, o.y) / uRadius), f = uWaterGrid.y, m = 1.0;
         for (int k = 0; k < 4; k++) m -= (f * m + (1.0 - f) * m * m * m - u) / (f + 3.0 * (1.0 - f) * m * m);
         float cellW = uWaterGrid.x * (f + 3.0 * (1.0 - f) * m * m);
-        float edge = (1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(p - uCenter))) * shoreDampAt(p) * uSurfaceOn;
+        float edge = (1.0 - smoothstep(uRadius * 0.72, uRadius * 0.98, length(p - uCenter))) * shoreDampAt(p) * uSurfaceOn;${shelter ? ' vec4 shs = shelterAt(p);' : ''}
         vec3 disp = vec3(0.0);
         for (int i = 0; i < ${MAX_COMP}; i++) {
           if (i >= uWaveCount) break;
           float th = uWave[i].z * dot(uWave[i].xy, p) - uWave[i].w;
-          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * cellW / 3.14159265));
+          float a = uWaveAQ[i].x * (1.0 - smoothstep(0.5, 1.0, uWave[i].z * cellW / 3.14159265))${shelter ? ' * shelterWave(shs, i)' : ''};
           disp.xz += uWaveAQ[i].y * a * uWave[i].xy * cos(th);
           disp.y += a * sin(th);
         }

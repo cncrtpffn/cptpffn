@@ -50,6 +50,24 @@ export function breakCapGlsl(p = SHELTER) {
 `;
 }
 
+// Укрытие рельефом (src/physics/shelter.js, createShelterField): униформы и выборка поля.
+// uShelterRt — (windMix, selMean, dS, enabled + 2·overlay), uTrainSel — селекторы систем волн (waves.trainSel).
+// Границы поля — константами. shelterAt — сырая выборка RGBA (вне поля и выключено — нейтральные значения),
+// shelterWave — множитель компоненты i (система i >> 3), shelterWind — множитель ветра.
+export function shelterGlsl(field) {
+  const P = field.params, b = field.bounds.map((v) => v.toFixed(3)), n = (1 / P.capeMax).toFixed(4);
+  return `
+  uniform sampler2D uShelterTex; uniform vec4 uShelterRt; uniform vec4 uTrainSel;
+  vec4 shelterAt(vec2 p) {
+    vec2 uv = (p - vec2(${b[0]}, ${b[1]})) / vec2(${b[2]}, ${b[3]});
+    if (mod(uShelterRt.w, 2.0) < 0.5 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(${n}, 1.0, ${n}, 1.0);
+    return texture2D(uShelterTex, uv);
+  }
+  float shelterWave(vec4 s, int i) { return mix(s.g, s.a, uTrainSel[i >> 3]); }
+  float shelterWind(vec4 s) { return mix(s.r, s.b, uShelterRt.x) * ${P.capeMax.toFixed(4)}; }
+`;
+}
+
 // Прибой и мелководье по карте берега (shore-map.js). Нужны SHORE_DAMP_GLSL (униформы карты), NOISE_GLSL,
 // uTime, uWindDir. shoreInfo: x — расстояние до берега (м, плюс — вода), y — глубина (м), zw — нормаль от берега.
 export const SURF_GLSL = `

@@ -11,6 +11,7 @@ export const DEMO = {
   minDepth: 40,
   plan: 'v2', // планировщик с новой сетью улиц (периметры зон, T-перекрёстки, уклоны) — см. world.js
   wildlife: true, // птицы, тюлени, рыба (src/wildlife, docs/changes/wildlife)
+  shelter: true, // рельеф влияет на ветер и волны: ветровая тень, тихие бухты (src/physics/shelter.js, docs/changes/wind-shelter)
   smoothTerrain: true, // гладкое затенение рельефа (нормали по полю высот) вместо граней flatShading — см. terrain-mesh.js
 
   islands: [

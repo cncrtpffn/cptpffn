@@ -371,3 +371,110 @@ export function breakCap(hLoc, d, lambdaDom, maxDepth = 4, P = SHELTER) {
   const taper = P.wash + (1 - P.wash) * smoothstep(0, P.washDepth, d);
   return Math.max(P.wash, Math.min(ks * taper, P.gamma * d / Math.max(hLoc, 0.01)));
 }
+
+// Разность углов в градусах, −180..180
+const dAng = (a, b) => ((a - b) % 360 + 540) % 360 - 180;
+
+// Поставщик по умолчанию: синхронно в главном потоке (загрузка, ?t, эталон A/B).
+export function syncProvider(base, params = SHELTER) {
+  const scratch = shelterScratch(base.W);
+  return { name: 'sync', request(dir, done) { done(computeShelter(base, dir, params, scratch)); }, cancel() {} };
+}
+
+// Поле в игре. Одна RGBA8-текстура: R — ветер A, G — волна A, B — ветер B, A — волна B; пары ветра и волн
+// независимы и держат свои направления. Ветер переходит между слотами за windFade с, системы волн —
+// за selTime с (селекторы ведёт waves.js). Кэш на cache полей, ключ — направление после квантования.
+export function createShelterField(base, { params = SHELTER, provider = null } = {}) {
+  const P = params, W = base.W, N = W * W;
+  const prov = provider ?? syncProvider(base, P);
+  const data = new Uint8Array(N * 4);
+  const cache = new Map();
+  const quant = (deg) => ((Math.round(deg / P.quantDeg) * P.quantDeg) % 360 + 360) % 360;
+  const pending = new Set();
+  function want(dir) {
+    if (cache.has(dir)) { const r = cache.get(dir); cache.delete(dir); cache.set(dir, r); return r; } // LRU: в конец
+    if (!pending.has(dir)) {
+      pending.add(dir);
+      const t0 = now();
+      prov.request(dir, (r) => {
+        pending.delete(dir);
+        f.stats.computed++; f.stats.ms = now() - t0;
+        cache.set(dir, r);
+        while (cache.size > P.cache) cache.delete(cache.keys().next().value);
+      });
+    }
+    return cache.get(dir) ?? null;
+  }
+  const write = (ch, arr) => { for (let k = 0; k < N; k++) data[k * 4 + ch] = arr[k]; };
+  const s4 = [0, 0, 0, 0];
+
+  const f = {
+    data, W, bounds: base.bounds, base, params: P, provider: prov,
+    version: 0, enabled: true, overlay: 0,
+    windMix: 0, windTarget: 0, windDir: [0, 0], defl: [null, null],
+    waveDir: [0, 0], draining: -1,
+    stats: { computed: 0, ms: 0 },
+    quant,
+    // синхронно все 4 канала под одно направление: загрузка, settle, ?t
+    prime(dirDeg) {
+      const d = quant(dirDeg);
+      let r = want(d);
+      if (!r) { r = computeShelter(base, d, P); cache.set(d, r); }
+      write(0, r.wind); write(1, r.wave); write(2, r.wind); write(3, r.wave);
+      f.windDir = [d, d]; f.waveDir = [d, d]; f.defl = [r.defl, r.defl];
+      f.windMix = 0; f.windTarget = 0; f.draining = -1;
+      f.version++;
+    },
+    // ветер: новое поле — в неактивный канал, когда переход стоит; затем переход за windFade
+    update(dt, windDirDeg) {
+      const step = dt / P.windFade;
+      f.windMix = f.windTarget ? Math.min(1, f.windMix + step) : Math.max(0, f.windMix - step);
+      if (f.windMix !== f.windTarget) return;
+      const d = quant(windDirDeg);
+      if (f.windDir[f.windTarget] === d) return;
+      const r = want(d);
+      if (!r) return;
+      const slot = 1 - f.windTarget;
+      write(slot * 2, r.wind);
+      f.windDir[slot] = d; f.defl[slot] = r.defl; f.windTarget = slot;
+      f.version++;
+    },
+    // волны: приоритетное направление (текущая система, °) и энергия на слотах (Σ h² по долям селекторов)
+    waveUpdate(prioDeg, energy) {
+      const d = quant(prioDeg);
+      if (f.waveDir[0] === d || f.waveDir[1] === d) { f.draining = -1; return; }
+      if (f.draining < 0) f.draining = energy[0] <= energy[1] ? 0 : 1;
+      const r = want(d);
+      if (r && energy[f.draining] < 1e-3) {
+        write(f.draining * 2 + 1, r.wave);
+        f.waveDir[f.draining] = d; f.draining = -1;
+        f.version++;
+      }
+    },
+    // слот (0 | 1) для системы волн с направлением dirDeg: ближайший, мимо осушаемого
+    waveSlot(dirDeg) {
+      if (f.draining >= 0) return 1 - f.draining;
+      return Math.abs(dAng(dirDeg, f.waveDir[0])) <= Math.abs(dAng(dirDeg, f.waveDir[1])) ? 0 : 1;
+    },
+    // местный ветер: множитель силы f (до capeMax) и поворот (°); вне поля и выключено — 1 и 0
+    windAt(x, z, out = {}) {
+      if (!f.enabled) { out.f = 1; out.defl = 0; return out; }
+      sampleRGBA(data, W, base.bounds, x, z, s4, P);
+      const m = f.windMix;
+      out.f = (s4[0] + (s4[2] - s4[0]) * m) * P.capeMax;
+      const a = f.defl[0] ? sampleGrid(f.defl[0], W, base.bounds, x, z, 0) : 0, b = f.defl[1] ? sampleGrid(f.defl[1], W, base.bounds, x, z, 0) : 0;
+      out.defl = (a + (b - a) * m) / 127 * P.deflMax;
+      return out;
+    },
+    // множители волн слотов A и B в out[0], out[1]
+    waveAt(x, z, out) {
+      if (!f.enabled) { out[0] = out[1] = 1; return out; }
+      sampleRGBA(data, W, base.bounds, x, z, s4, P);
+      out[0] = s4[1]; out[1] = s4[3];
+      return out;
+    },
+    depthAt: (x, z) => sampleGrid(base.depth, W, base.bounds, x, z, 40),
+  };
+  return f;
+}
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

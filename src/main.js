@@ -11,6 +11,8 @@ import { attachShadowCasters } from './scene/shadow-casters.js';
 import { freezeStatic } from './scene/merge-static.js';
 import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
+import { buildShelterBase, createShelterField } from './physics/shelter.js';
+import { shelterExtras } from './scene/shelter-extras.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
 import { createParticles } from './scene/particles.js';
 import { createWildlife } from './scene/wildlife/index.js';
@@ -54,7 +56,7 @@ const STEP = 1 / 120;
 // старт — синхронный код, без паузы браузер не покажет новый текст
 const loading = createLoading({
   settings: 10, renderer: 15, heights: 320, biomes: 60, plan: 220, terrain: 35,
-  settlements: 175, vegetation: 30, sky: 5, shore: 440, water: 5,
+  settlements: 175, vegetation: 30, sky: 5, shore: 470, water: 5,
   boat: 70, ui: 10, warmup: 0, shaders: 150, firstFrame: 70,
 });
 loading.step('settings');
@@ -198,6 +200,13 @@ const shoreMap = critical('shore', t('feat.shore'), () => bakeShoreMap([world.sh
 const bakeMs = performance.now() - bakeT0;
 // физика гасит волны у берега так же, как вершинный шейдер воды
 waves.damp = (x, z) => shoreDamp(shoreMap.depthAt(x, z));
+// рельеф и ветер (src/physics/shelter.js): ветровая тень и укрытие от волн — на картах с флагом shelter;
+// ?shelter=0 — выключить. Основа с пологом и постройками; поле под ветер считается после ?wind/?winddir (prime)
+const shelterOn = 'shelter' in P ? P.shelter !== '0' : !!MAP.shelter;
+const shelter = shelterOn
+  ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) })), () => null)
+  : null;
+waves.field = shelter;
 loading.step('water');
 await loading.frame();
 const wake = critical('wake', t('feat.wake'), () => createWake());
@@ -206,7 +215,7 @@ const planar = optional('planar', t('feat.planar'), () => createPlanarReflection
   () => ({ texture: null, matrix: new THREE.Matrix4(), render() {}, state: { scale: 0.5 }, failed: true }));
 const water = critical('water', t('feat.water'), () => createWater(waves, {
   size: SCENE.waterSize, segments: SCENE.waterSegments, shoreMap, wake, sky: env.sky, planar,
-  shadowCamera: env.sun.shadow.camera,
+  shadowCamera: env.sun.shadow.camera, shelter,
 }));
 // второй рендер дорог: на телефонах и планшетах отражение объектов по умолчанию выключено
 water.reflection.objects = !isTouchDevice() && !planar.failed;
@@ -708,6 +717,8 @@ let simTime = 0;
 const debugAuto = !!P.auto || 't' in P;
 if ('wind' in P) wind.baseSpeed = P.wind;
 if ('winddir' in P) wind.baseDirDeg = P.winddir;
+// первое поле укрытия — под ветер этой загрузки (сохранение, урок, ?wind/?winddir), до прогрева ?t
+shelter?.prime(wind.baseDirDeg);
 followCam.configure(START.camera, boat.psi);
 if ('cam' in P) followCam.mode = P.cam;
 if ('camaz' in P) followCam.azimuth = P.camaz * DEG;
@@ -737,6 +748,7 @@ if ('t' in P) {
   for (let i = 0; i < secs / STEP; i++) {
     wind.update(STEP);
     waves.configure(Math.min(1, 0.006 * wind.baseSpeed * wind.baseSpeed) * SEA.maxHeight, wind.baseDirDeg * DEG, wind.baseSpeed);
+    shelter?.update(STEP, wind.baseDirDeg);
     waves.update(STEP);
     boat.step(STEP, assist.controls(STEP, boat, wind, autopilotControls()), wind, waves, shoreMap, obstacles);
     simTime += STEP;
@@ -770,6 +782,7 @@ function step(now) {
     const seaState = sea.auto ? Math.min(1, 0.006 * wind.baseSpeed * wind.baseSpeed) : sea.state;
     if (sea.auto) sea.state = seaState;
     waves.configure(seaState * SEA.maxHeight, wind.baseDirDeg * DEG, wind.baseSpeed);
+    shelter?.update(dt, wind.baseDirDeg);
     const controls = debugAuto ? autopilotControls() : input.controls;
     const assisted = assistOn || debugAuto;
     if (auto('sheet')) {
@@ -852,4 +865,4 @@ diag.started();
 requestAnimationFrame(frame);
 
 // отладка из консоли
-window.__sim = { wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };
+window.__sim = { shelter, wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };

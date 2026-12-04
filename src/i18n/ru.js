@@ -153,6 +153,7 @@ export default {
   'feat.world': 'мир',
   'feat.env': 'окружение',
   'feat.shore': 'карта берега',
+  'feat.shelter': 'ветер и волны у рельефа',
   'feat.wake': 'кильватер',
   'feat.planar': 'отражение объектов',
   'feat.water': 'вода',
