@@ -201,8 +201,9 @@ export function createRig(opts) {
   const REEF_PTS = 6;
   const bands = REEF_H.map(() => ({ rope: rope(NU, 0.012, MAT.rope, rig) }));
   // риф-сезни обеих полок — один InstancedMesh (REEF_PTS пар на полку); у убранной полки масштаб 0
+  // свой материал: общий с обычными мешами заставлял three дважды за кадр заново подбирать программу (с инстансами ↔ без)
   const instanced = (geo, mat, n) => {
-    const m = dyn(add(new THREE.InstancedMesh(geo, mat, n), rig));
+    const m = dyn(add(new THREE.InstancedMesh(geo, mat.clone(), n), rig));
     m.frustumCulled = false; // инстансы двигаются, а габарит three считает один раз
     return m;
   };
