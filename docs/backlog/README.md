@@ -13,7 +13,7 @@
 | 4 | Такелаж: какую снасть держит свободная рука | [04-rigging-hands.md](04-rigging-hands.md) | L | 8 | 02 |
 | 5 | Набережные, пляжи, галечные пляжи | [05-shores-beaches.md](05-shores-beaches.md) | M–L | 5 + 2 к эксперименту (1 решён) | сначала эксперимент со стилем; только демо |
 | 6 | Живность — **сделано, ждёт показа** (ветка `wildlife`, [docs/changes/wildlife](../changes/wildlife/summary.md)) | [06-wildlife.md](06-wildlife.md) | M | 5 (решены) | 07, 08, 10 |
-| 7 | Звуки | [07-sounds.md](07-sounds.md) | M | 3 + уточнения (2 решены) | сначала поиск источников и лицензий; 01, 06 |
+| 7 | Звуки — **план готов, ждёт ОК** ([docs/changes/sounds](../changes/sounds/plan.md)) | [07-sounds.md](07-sounds.md) | L | решены | 01 (кнопка «Начать»), 06 |
 | 8 | Анимации окружения | [08-ambient-animations.md](08-ambient-animations.md) | M | 6 | 06 |
 | 9 | Высадка на берег | [09-landing.md](09-landing.md) | L | 5 (+1 решён) | этап 0 эпика 10 |
 | 10 | Корованы: эпик «квесты и NPC» | [10-caravans.md](10-caravans.md) | эпик | 8 (новые) | начинается с 09; 06 |
