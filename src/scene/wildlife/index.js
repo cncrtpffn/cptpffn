@@ -103,7 +103,8 @@ export function createWildlife({ map, world, waves, water, particles, boatMesh, 
     lastX = boat.x; lastZ = boat.z;
     const b = ctx.boat;
     b.x = boat.x; b.y = boat.y; b.z = boat.z; b.psi = boat.psi; b.u = boat.u; b.heel = boat.phi; b.capsized = !!boat.capsized;
-    ctx.wind.dir = wind.dir; ctx.wind.speed = wind.speed; ctx.seaH = waves.sigHeight;
+    const lw = wind.at(boat.x, boat.z); // местный ветер у лодки (рельеф)
+    ctx.wind.dir = lw.dir; ctx.wind.speed = lw.speed; ctx.seaH = waves.sigHeight;
     ctx.sunElev = Math.asin(THREE.MathUtils.clamp(env.sunDir.y, -1, 1));
     camera.getWorldDirection(fwd);
     Object.assign(ctx.cam, { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: fwd.x, fy: fwd.y, fz: fwd.z });

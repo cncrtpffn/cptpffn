@@ -207,6 +207,7 @@ const shelter = shelterOn
   ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) })), () => null)
   : null;
 waves.field = shelter;
+wind.field = shelter;
 // с полем у берега вместо гашения shoreDamp — мелководье и обрушение по местной высоте (breakCap)
 if (shelter) { waves.shoreDepth = shoreMap.depthAt; waves.shoreMaxDepth = shoreMap.maxDepth; }
 loading.step('water');
@@ -318,7 +319,7 @@ register('hud', t('feat.hud'));
 let paused = false;
 const actions = {
   // в уроке «поставить лодку» = начать урок заново (переворот срывает урок)
-  righten: () => { if (quests?.lessonActive) quests.restart(); else if (boat.capsized) boat.righten(wind.dir); },
+  righten: () => { if (quests?.lessonActive) quests.restart(); else if (boat.capsized) boat.righten(wind.at(boat.x, boat.z).dir); },
   resetBoat: () => { placeBoat(); wake.reset(); bowWave.reset(); advisor.reset(); },
   // снять с мели (кнопка рядом с сообщением о мели): на глубину рядом, кормой к берегу;
   // шкот потравлен, у ассистента — «стоп»
@@ -548,7 +549,7 @@ const quests = optional('quests', t('feat.quests'), () => {
     // повтор шага после переворота: на старт шага с теми же рифами и швертом
     retry() {
       document.body.classList.remove('quest-failed');
-      if (boat.capsized) boat.righten(wind.dir);
+      if (boat.capsized) boat.righten(wind.at(boat.x, boat.z).dir);
       const cp = runner.checkpoint;
       if (cp) teleport(cp.x, cp.z, cp.psi, boat.sail.reefTarget, boat.board);
       runner.retry(boat);
@@ -737,7 +738,7 @@ if ('clouds' in P) env.setCloudType(weatherId(P.clouds), true);
 const autoTwa = (P.twa || 60) * DEG;
 const autoRudder = { rudder: 0, rudderAngle: 0 };
 function autopilotControls() {
-  const targetPsi = wind.dir - autoTwa;
+  const targetPsi = wind.at(boat.x, boat.z).dir - autoTwa; // местный ветер у лодки
   let err = targetPsi - boat.psi;
   err = Math.atan2(Math.sin(err), Math.cos(err));
   autoRudder.rudderAngle = Math.max(-35 * DEG, Math.min(35 * DEG, 1.2 * err - 1.6 * boat.r));

@@ -105,7 +105,7 @@ export function createParticles({ scale = 1, maxDrops = 1500, maxMist = 1200 } =
   function update(dt, { waves, wind, env, camera }) {
     const t0 = performance.now();
     if (dt > 0) {
-      const w = wind.vector();
+      const w = wind.vectorAt(camera.position.x, camera.position.z); // местный ветер у камеры
       // на мели волна выше на shoalGain (мелководье, src/physics/shelter.js)
       const top = waves.maxAmplitude() * (waves.field ? 1 + waves.field.params.shoalGain : 1);
       // капля гибнет, уйдя под воду; heightAt дорог, поэтому сначала дешёвая проверка

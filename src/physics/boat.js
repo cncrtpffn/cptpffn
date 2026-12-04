@@ -174,7 +174,7 @@ export class Boat {
       if (controls.board) this.board = Math.max(0, Math.min(1, this.board + controls.board * c.boardRate * dt));
     }
     // --- ветер и парус ---
-    const aw = wind.apparent(this.psi, this.u, this.v, this.aw);
+    const aw = wind.apparent(this.psi, this.u, this.v, this.aw, this.x, this.z);
 
     // рулевой: 4 положения (CREW_POSITIONS), знак — борт (+ правый), |2| — откренка. 0 — ещё не выбрано: наветренная банка
     if (controls.crewPos) this.crewPos = controls.crewPos;

@@ -17,24 +17,29 @@ export function createCrestSpray(particles) {
   function update(dt, waves, wind, camera) {
     if (dt <= 0) return;
     const amount = particles.amount('crest');
-    const force = THREE.MathUtils.smoothstep(wind.speed, 11, 18);
-    if (!amount || !force) { acc = 0; return; }
-    // порог барашков из шейдера воды: lo = mix(0.36, 0.2, whitecap); срывается только самый верх
-    const whitecap = THREE.MathUtils.clamp((wind.speed - 5) / 10, 0, 1);
-    const thr = THREE.MathUtils.lerp(0.36, 0.2, whitecap) + 0.05;
-    const w = wind.vector();
+    // сила — по общему ветру с запасом на разгон в проливах; в точке пробы — местный ветер (рельеф)
+    const top = wind.field ? wind.speed * wind.field.params.capeMax : wind.speed;
+    const force0 = THREE.MathUtils.smoothstep(top, 11, 18);
+    if (!amount || !force0) { acc = 0; return; }
     camera.getWorldDirection(dir);
     const yaw = Math.atan2(dir.z, dir.x);
     // половина горизонтального угла обзора
     const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
     const cx = camera.position.x, cz = camera.position.z;
-    acc += SAMPLES * force * Math.min(1, amount) * dt;
+    acc += SAMPLES * force0 * Math.min(1, amount) * dt;
     for (; acc >= 1; acc--) {
       const a = Math.random() < IN_VIEW ? yaw + rnd(-half, half) : rnd(0, Math.PI * 2);
       // равномерно по расстоянию: ближних гребней больше, чем при равномерной площади, — их и видно
       const r = rnd(R0, R1);
       const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      const lw = wind.at ? wind.at(x, z) : wind;
+      const force = THREE.MathUtils.smoothstep(lw.speed, 11, 18);
+      if (!force) continue;
+      // порог барашков из шейдера воды: lo = mix(0.36, 0.2, whitecap); срывается только самый верх
+      const whitecap = THREE.MathUtils.clamp((lw.speed - 5) / 10, 0, 1);
+      const thr = THREE.MathUtils.lerp(0.36, 0.2, whitecap) + 0.05;
       if (waves.steepAt(x, z) < thr) continue;
+      const w = wind.vectorAt ? wind.vectorAt(x, z) : wind.vector();
       const h = waves.heightAt(x, z);
       const k = force * amount;
       // шлейф: клубы цепочкой по ветру от гребня

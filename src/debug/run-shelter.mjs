@@ -3,7 +3,8 @@
 // Основа строится по рельефу без полога и построек; полог (shelter-extras.js) — приближённо: +5 м над сушей выше 2 м.
 import { buildHeightfield } from '../scene/terrain/heightfield.js';
 import { DEMO } from '../maps/demo.js';
-import { SHELTER, buildShelterBase, shelterBase, shelterJob, computeShelter, shelterScratch, sampleGrid, breakCap } from '../physics/shelter.js';
+import { SHELTER, buildShelterBase, shelterBase, shelterJob, computeShelter, shelterScratch, sampleGrid, breakCap, createShelterField } from '../physics/shelter.js';
+import { Wind } from '../physics/wind.js';
 const out = (s) => (typeof print === 'function' ? print(s) : console.log(s));
 const now = () => performance.now();
 let fails = 0;
@@ -116,6 +117,32 @@ out('\n=== обрушение (breakCap) ===');
   check(shoal > 1.05, `мель 1.5 м, низкая волна: рост ${f2(shoal)} > 1.05`);
   check(brk < 1, `мель 0.9 м, волна 1.5 м: обрушение ${f2(brk)} < 1`);
   check(0.62 * (1 + SHELTER.shoalGain) < 1, `Σqka·(1 + shoalGain) = ${f2(0.62 * (1 + SHELTER.shoalGain))} < 1 — без петель Герстнера`);
+}
+
+out('\n=== местный ветер (Wind.at) ===');
+{
+  const p = { speed: 8, dirDeg: 270, gusts: true, gustStrength: 0.3, shiftDeg: 12 };
+  const a = new Wind(p), b = new Wind(p);
+  let same = true;
+  for (let i = 0; i < 600; i++) {
+    a.update(0.1); b.update(0.1);
+    const w = b.at(-250, -310);
+    const ap = a.apparent(0.3, 2, 0.1, {}), bp = b.apparent(0.3, 2, 0.1, {}, -250, -310);
+    if (w.speed !== a.speed || w.dir !== a.dir || ap.aws !== bp.aws || ap.twa !== bp.twa || ap.tws !== bp.tws) same = false;
+  }
+  check(same, 'без поля at() и apparent(…, x, z) равны общим значениям');
+  const field = createShelterField(base);
+  field.prime(270);
+  b.field = field;
+  let lo = Infinity, hi = 0, open = 0;
+  for (let i = 0; i < 600; i++) {
+    b.update(0.1);
+    const w = b.at(-250, -310);
+    lo = Math.min(lo, w.speed / b.baseSpeed); hi = Math.max(hi, w.speed / b.baseSpeed);
+    open = Math.max(open, b.at(200, 0).speed / b.speed);
+  }
+  check(hi < 0.35, `бухта Сирены @270°: местный ветер ${f2(lo)}…${f2(hi)} от базового (порывы сильнее в тени)`);
+  check(Math.abs(open - 1) < 0.02, `открытая вода (200, 0): местный = общий (${f2(open)})`);
 }
 
 out(fails ? `\nFAIL: ${fails}` : '\nвсё ok');

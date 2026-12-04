@@ -85,7 +85,9 @@ export function createAssist(cfg = BOAT) {
       } else out.board = base.board || 0;
 
       // рифы: по ветру, сглаженному за ~8 с, с гистерезисом и задержкой. Парус не спускаем
-      tws = tws < 0 ? wind.speed : tws + (wind.speed - tws) * Math.min(1, dt / 8);
+      // местный ветер у лодки (рельеф), не boat.aw.tws: тот стартует с нуля
+      const ws = wind.at ? wind.at(boat.x, boat.z).speed : wind.speed;
+      tws = tws < 0 ? ws : tws + (ws - tws) * Math.min(1, dt / 8);
       if (ch.reef) {
         const cur = Math.min(2, sail.reefTarget);
         let want = cur;

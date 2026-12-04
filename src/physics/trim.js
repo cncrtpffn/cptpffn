@@ -65,7 +65,9 @@ export function createTrimAdvisor(cfg = BOAT, profile = 'safe') {
       const k = (tau) => Math.min(1, dt / tau);
       const h = heelLead(boat);
       heel = heel < 0 ? h : heel + (h - heel) * k(HEEL_TAU);
-      tws = tws < 0 ? wind.speed : tws + (wind.speed - tws) * k(WIND_TAU);
+      // местный ветер у лодки (рельеф), не boat.aw.tws: тот стартует с нуля
+      const ws = wind.at ? wind.at(boat.x, boat.z).speed : wind.speed;
+      tws = tws < 0 ? ws : tws + (ws - tws) * k(WIND_TAU);
 
       // экипаж: наветренная банка, при крене — откренка (с гистерезисом)
       hike = hike ? heel > HIKE_OFF : heel > HEEL_OK;
