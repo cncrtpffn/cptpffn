@@ -13,6 +13,7 @@ import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
 import { SHELTER, buildShelterBase, createShelterField } from './physics/shelter.js';
 import { shelterExtras } from './scene/shelter-extras.js';
+import { createShelterProvider } from './scene/shelter-providers.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
 import { createParticles } from './scene/particles.js';
 import { createWildlife } from './scene/wildlife/index.js';
@@ -204,7 +205,13 @@ waves.damp = (x, z) => shoreDamp(shoreMap.depthAt(x, z));
 // ?shelter=0 — выключить. Основа с пологом и постройками; поле под ветер считается после ?wind/?winddir (prime)
 const shelterOn = 'shelter' in P ? P.shelter !== '0' : !!MAP.shelter;
 const shelter = shelterOn
-  ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) }), { params: { ...SHELTER } }), () => null)
+  ? optional('shelter', t('feat.shelter'), () => {
+    // поставщик поля: worker (вариант 1, по умолчанию), slice, sync; ?shelter=<имя> — для A/B
+    const base = buildShelterBase(world.hf, { extra: shelterExtras(world) }), params = { ...SHELTER };
+    const kind = ['worker', 'slice', 'sync'].includes(P.shelter) ? P.shelter : 'worker';
+    const provider = createShelterProvider(kind, base, params, { log: (m) => console.warn(m) });
+    return createShelterField(base, { params, provider });
+  }, () => null)
   : null;
 waves.field = shelter;
 wind.field = shelter;
@@ -762,6 +769,10 @@ if ('t' in P) {
 }
 const debugLog = !!P.log;
 if (debugLog) console.log(`[shore] ${shoreMap.width}×${shoreMap.height}, точек берега ${shoreMap.sites.count} за ${bakeMs.toFixed(0)} мс`);
+if (debugLog && shelter) {
+  console.log(`[shelter] поставщик ${shelter.provider.name}, поле ${shelter.W}²`);
+  shelter.onField = (dir, ms, name) => console.log(`[shelter] поле ${dir}° за ${ms.toFixed(1)} мс (${name}${shelter.provider.lastMs ? `, в воркере ${shelter.provider.lastMs.toFixed(1)} мс` : ''})`);
+}
 
 // --- цикл ---
 let last = performance.now();

@@ -404,6 +404,7 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
         f.stats.computed++; f.stats.ms = now() - t0;
         cache.set(dir, r);
         while (cache.size > P.cache) cache.delete(cache.keys().next().value);
+        f.onField?.(dir, f.stats.ms, prov.name);
       });
     }
     return cache.get(dir) ?? null;
@@ -417,12 +418,13 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
     windMix: 0, windTarget: 0, windDir: [0, 0], defl: [null, null],
     waveDir: [0, 0], draining: -1,
     stats: { computed: 0, ms: 0 },
+    onField: null, // (dir, мс от запроса до готовности, поставщик) — для ?log
     quant,
     // синхронно все 4 канала под одно направление: загрузка, settle, ?t
     prime(dirDeg) {
       const d = quant(dirDeg);
-      let r = want(d);
-      if (!r) { r = computeShelter(base, d, P); cache.set(d, r); }
+      let r = cache.get(d);
+      if (!r) { r = computeShelter(base, d, P); cache.set(d, r); } // синхронно, мимо поставщика
       write(0, r.wind); write(1, r.wave); write(2, r.wind); write(3, r.wave);
       f.windDir = [d, d]; f.waveDir = [d, d]; f.defl = [r.defl, r.defl];
       f.windMix = 0; f.windTarget = 0; f.draining = -1;
@@ -430,6 +432,7 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
     },
     // ветер: новое поле — в неактивный канал, когда переход стоит; затем переход за windFade
     update(dt, windDirDeg) {
+      prov.tick?.();
       const step = dt / P.windFade;
       f.windMix = f.windTarget ? Math.min(1, f.windMix + step) : Math.max(0, f.windMix - step);
       if (f.windMix !== f.windTarget) return;
@@ -480,6 +483,7 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
     // параметры изменились (панель): кэш долой, поле — заново под текущий ветер
     reset() {
       cache.clear();
+      prov.setParams?.(P);
       f.prime(f.windDir[f.windTarget]);
     },
   };
