@@ -1,4 +1,5 @@
 import { SHORE_DAMP } from './shore-map.js';
+import { SHELTER } from '../physics/shelter.js';
 
 // GLSL-фрагменты: шум (небо, облака, прибой), гашение волн и прибой у берега, кильватер (вода).
 
@@ -34,6 +35,20 @@ export const SHORE_DAMP_GLSL = `
     return ${SHORE_DAMP.min.toFixed(3)} + ${(1 - SHORE_DAMP.min).toFixed(3)} * smoothstep(0.0, ${SHORE_DAMP.depth.toFixed(3)}, depth);
   }
 `;
+
+// Мелководье и обрушение (breakCap в src/physics/shelter.js): множитель смещения волны по местной высоте hLoc (м),
+// глубине d (м; насыщенная глубина карты берега — уже 1e4) и dS = clamp(0.1·λ, 0.8, 4).
+// p — числа SHELTER или имена униформ (стенд карты подбирает их ползунками).
+export function breakCapGlsl(p = SHELTER) {
+  const v = (x) => (typeof x === 'string' ? x : x.toFixed(4));
+  return `
+  float breakCap(float hLoc, float d, float dS) {
+    float ks = 1.0 + ${v(p.shoalGain)} * (1.0 - smoothstep(0.0, dS, d));
+    float taper = ${v(p.wash)} + (1.0 - ${v(p.wash)}) * smoothstep(0.0, ${v(p.washDepth)}, d);
+    return max(${v(p.wash)}, min(ks * taper, ${v(p.gamma)} * d / max(hLoc, 0.01)));
+  }
+`;
+}
 
 // Прибой и мелководье по карте берега (shore-map.js). Нужны SHORE_DAMP_GLSL (униформы карты), NOISE_GLSL,
 // uTime, uWindDir. shoreInfo: x — расстояние до берега (м, плюс — вода), y — глубина (м), zw — нормаль от берега.

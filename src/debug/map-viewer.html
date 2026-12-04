@@ -7,11 +7,12 @@
        Управление: ЛКМ — тащить карту, WASD — двигаться (Shift — быстрее), Ctrl + мышь — угол к горизонту (Y) и курс (X),
        колесо — высота камеры.
        Параметры URL: map (карта из src/maps/index.js: demo — по умолчанию, archipelago — 3×3 км),
-       layers (через запятую: terrain,height,biome,zones,regions,plan,veg,build,lod,depth,dist,normal,sites,wildlife,grid,labels;
+       layers (через запятую: terrain,height,biome,zones,regions,plan,veg,build,lod,depth,dist,normal,sites,wildlife,wind,windflow,waves,crests,surfzone,grid,labels;
        по умолчанию terrain,grid,labels,veg,build,lod), autoregions=1 (пересчитать области биомов по правилам
        map.biomeRules, показать их и код для вставки в map.biomeRegions; ручные области сохраняются),
        veg (множитель плотности растительности, по умолчанию 1), bench (секунды: сразу запустить бенч),
-       tstep (шаг меша рельефа, м, кратен 2; по умолчанию 4), cam (x,z,h,pitch,yaw — точка камеры, высота м, угол к горизонту °, курс ° от севера по часовой) -->
+       tstep (шаг меша рельефа, м, кратен 2; по умолчанию 4), cam (x,z,h,pitch,yaw — точка камеры, высота м, угол к горизонту °, курс ° от севера по часовой),
+       winddir (°, откуда), wind (м/с) — для слоёв «Ветер и волны» (viewer-wind.js; Shift+клик — разрез по ветру) -->
   <style>html, body { margin: 0; height: 100%; background: #2d5f80; overflow: hidden; font: 12px sans-serif; } canvas { display: block; }
     #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .lbl { position: absolute; transform: translate(-50%, -50%); color: #fff; background: #0008; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
@@ -82,6 +83,7 @@ import { PLAN_ZONES } from '../scene/terrain/settlement-plan.js';
 import { buildHabitats } from '../wildlife/habitats.js';
 import { SPECIES } from '../wildlife/species.js';
 import { BUOY_PERCH } from '../scene/environment.js';
+import { installWindTools } from './viewer-wind.js';
 
 const q = new URLSearchParams(location.search);
 const MAP = MAPS[q.get('map')] ?? MAPS.demo;
@@ -635,6 +637,9 @@ const wildLegendEl = document.getElementById('wildLegend');
   ].join('') : '<p>на этой карте живности нет (map.wildlife)</p>');
 }
 
+// «Ветер и волны»: поле рельефа (src/physics/shelter.js) — слои, панель, разрез
+const windTools = installWindTools({ scene, world, shoreMap, q, render: () => { if (window.__map) render(); }, panelParent: document.body });
+
 // слои
 const LAYERS = {
   terrain: (on) => { syncTerrain(); env.buoys.forEach((g) => { g.visible = on; }); },
@@ -647,10 +652,11 @@ const LAYERS = {
   normal: (on) => { sea.material.uniforms.uNormal.value = +on; },
   sites: (on) => { sites.visible = on; },
   wildlife: (on) => { wildGroup.visible = on; wildMarks.forEach((el) => { el.hidden = !on; }); wildLegendEl.hidden = !on; },
+  ...windTools.layers,
   grid: (on) => { grid.visible = on; coordEls.forEach((el) => { el.style.display = on ? '' : 'none'; }); },
   labels: (on) => { labels.visible = on; marks.forEach((m) => { if (!m.layer) m.el.hidden = !on; }); },
 };
-const NAMES = { terrain: 'рельеф', height: 'высоты и изобаты 5 м', biome: 'биомы (выбор для растительности)', zones: 'зоны', regions: 'области биомов', plan: 'план поселений', veg: 'растительность', build: 'постройки и дороги', lod: 'LOD растительности', depth: 'глубина', dist: 'до берега', normal: 'нормаль берега', sites: 'точки прибоя', wildlife: 'живность: места', grid: `сетка ${GRID} м`, labels: 'подписи' };
+const NAMES = { terrain: 'рельеф', height: 'высоты и изобаты 5 м', biome: 'биомы (выбор для растительности)', zones: 'зоны', regions: 'области биомов', plan: 'план поселений', veg: 'растительность', build: 'постройки и дороги', lod: 'LOD растительности', depth: 'глубина', dist: 'до берега', normal: 'нормаль берега', sites: 'точки прибоя', wildlife: 'живность: места', ...windTools.names, grid: `сетка ${GRID} м`, labels: 'подписи' };
 const layerOn = new Set((q.get('layers') ?? 'terrain,grid,labels,veg,build,lod').split(',').map((s) => s.trim()));
 const panel = document.getElementById('panel');
 for (const name of Object.keys(LAYERS)) {
@@ -712,6 +718,7 @@ function updateStatus() {
     txt += h > 0 ? `  суша ${f(h)} м, уклон ${f(hf.slope(x, z, 3), 2)}` : `  глубина ${f(-h)} м`;
     txt += ['', '  песок', '  скала'][hf.materialAt(x, z)] + `  ·  ${BIOME_NAMES[bio.biomeAt(x, z)]}, ${ZONE_NAMES[bio.zoneAt(x, z)]}`;
     txt += Number.isFinite(i.dist) ? `  до берега ${f(i.dist)} м` : '  открытое море';
+    txt += windTools.status(x, z);
   }
   statusEl.textContent = txt;
 }
@@ -760,6 +767,7 @@ function render() {
   startArrow?.scale.setScalar(Math.max(1, view.h / 400)); // стрелка старта не теряется на высоте
   veg?.update(camera.position, layerOn.has('lod'));
   placeShadow();
+  windTools.beforeRender(view);
   renderer.render(scene, camera);
   frameInfo.calls = renderer.info.render.calls; frameInfo.tris = renderer.info.render.triangles;
   for (const m of marks) if (layerOn.has(m.layer ?? 'labels')) place(m.el, m.p);
@@ -786,6 +794,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || e.ctrlKey) return;
   const p = groundAt(ndc(e).x, ndc(e).y);
+  if (e.shiftKey) { if (p) windTools.profile(p.x, p.z); return; }
   if (p) { drag = p; canvas.setPointerCapture(e.pointerId); }
 });
 canvas.addEventListener('pointerup', () => { drag = null; });
@@ -845,7 +854,7 @@ addEventListener('resize', () => {
 });
 
 render();
-window.__map = { env, shoreMap, camera, view, render, scene, world, hf, bio, terrain, settle, veg, frameInfo, runBench, get bench() { return bench; } };
+window.__map = { windTools, env, shoreMap, camera, view, render, scene, world, hf, bio, terrain, settle, veg, frameInfo, runBench, get bench() { return bench; } };
 if (q.get('bench')) runBench(+q.get('bench') * 1000 || 5000);
 </script>
 </body>
