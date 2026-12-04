@@ -166,6 +166,12 @@
       { "obj": "fog", "key": "near", "min": 0, "max": 3000, "step": 10, "name": "Начало, м", "listen": true },
       { "obj": "fog", "key": "far", "min": 100, "max": 6000, "step": 10, "name": "Сплошной, м", "listen": true }
     ] },
+    { "id": "Рельеф", "name": "Рельеф: ветер и волны", "debug": true, "needs": "shelter", "items": [
+      { "obj": "shelter", "key": "enabled", "name": "Включено", "note": "ветровая тень, укрытие от волн, мелководье (docs/changes/wind-shelter)" },
+      { "obj": "shelter", "key": "overlay", "options": { "нет": 0, "ветер": 1, "волна": 2 }, "name": "Слой на воде" },
+      { "obj": "shelterParams", "key": "windK", "min": 0, "max": 1.5, "step": 0.05, "name": "Сила ветровой тени", "on": "shelterReset", "note": "пересчёт поля, кэш сбрасывается" },
+      { "obj": "shelterParams", "key": "waveK", "min": 0, "max": 1.5, "step": 0.05, "name": "Сила укрытия волн", "on": "shelterReset", "note": "пересчёт поля, кэш сбрасывается" }
+    ] },
     { "id": "perf", "t": "weather.f.perf", "items": [
       { "obj": "resolution", "key": "auto", "t": "weather.autoRes",
         "note": "разрешение рендера: авто держит GPU-время кадра в бюджете" },

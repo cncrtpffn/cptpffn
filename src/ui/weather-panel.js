@@ -28,7 +28,7 @@ const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + 
 // из handlers; listen, disabled; note — подсказка при наведении; { folder: {…} } — вложенная папка.
 // У папки id — ключ запоминания свёрнутости, open — раскрыта, пока свёрнутость не запомнена.
 // debug (у папки или пункта) — видно, только когда включена галка «Отладка» (panel.debug, запоминается)
-export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, actions, start, resolution, perfOverlay }) {
+export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter = null, actions, start, resolution, perfOverlay }) {
   if (!menu?.folders) throw new Error('weather-menu.json не загружен');
   const gui = new GUI({ title: t('weather.title'), width: 270 });
   const state = { preset: start.weather.preset, clouds: start.weather.clouds };
@@ -53,6 +53,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     bowWave: bowWave.settings, particles: particles.settings, clock: env.clock, moon: env.sky.moon, skyPath: env.sky.path, fog: env.fog,
     resolution: rs, perfOverlay: perfOverlay.state, terrain: world.terrain, settle: world.settle.group, veg: world.veg.group,
     wildlife: wildlife.settings, wildlifeStats: wildlife.stats,
+    shelter, shelterParams: shelter?.params ?? null,
   };
   const lists = { presets: () => options(Object.keys(PRESETS), 'weather.preset.'), clouds: () => options(env.cloudTypes, 'clouds.') };
   const dyn = { ratioMax: Math.max(1, rs.max), densityMax: wildlife.densityMax ?? 1 };
@@ -93,6 +94,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     sky: () => env.setTimeOfDay(env.timeOfDay),
     ratio: () => { rs.auto = false; refreshAll(); },
     debug: (v) => { saveState('weather.debug', v); showDebug(); },
+    shelterReset: () => shelter?.reset(),
   };
 
   const label = (s) => (s.t ? t(s.t) : s.name ?? s.key ?? s.action);
@@ -102,6 +104,8 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     return table[name];
   };
   const build = (parent, spec) => {
+    // needs — папка только при этом объекте (рельеф и ветер есть не на всех картах)
+    if (spec.needs && !objs[spec.needs]) return;
     const f = Object.assign(parent.addFolder(label(spec)), { key: spec.id, defaultOpen: !!spec.open });
     if (spec.note) f.$title.title = spec.note;
     if (spec.debug) debugOnly.push(f);

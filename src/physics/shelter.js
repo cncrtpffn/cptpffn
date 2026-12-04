@@ -24,6 +24,8 @@ export const SHELTER = {
   gamma: 0.8, wash: 0.25, washDepth: 0.6, shoalGain: 0.35, shoalLambda: 0.1, shoalMin: 0.8, shoalMax: 4,
   // контроллер: квант направления (°), переход ветра (с), переход селекторов волн (с), кэш полей
   quantDeg: 5, windFade: 3, selTime: 2, cache: 4,
+  // сила эффекта (панель, отладка): доля тени ветра и укрытия волн; 1 — как посчитано
+  windK: 1, waveK: 1,
 };
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -169,11 +171,11 @@ function gridAt(a, W, fx, fz) {
 // Множитель ветра по огибающей: тень от высоты hLow до hFull над рельефом
 function windFactor(base, P, s) {
   const { env, f, fRaw } = s, elev = base.elev, N = base.W * base.W;
-  const span = 1 - P.windMin, a = P.hLow, ib = 1 / (P.hFull - P.hLow);
+  const span = (1 - P.windMin) * (P.windK ?? 1), a = P.hLow, ib = 1 / (P.hFull - P.hLow);
   for (let k = 0; k < N; k++) {
     let t = (env[k] - elev[k] - a) * ib;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const v = 1 - span * t * t * (3 - 2 * t);
+    const v = Math.max(0, 1 - span * t * t * (3 - 2 * t));
     fRaw[k] = v; f[k] = v;
   }
 }
@@ -241,7 +243,8 @@ function capePass(base, theta, P, s, ja = 0, jb = base.W) {
 // Пост-обработка: волна воды расползается на сушу (билинейная выборка у кромки читает воду), блюр, квантование.
 function postPass(base, P, s) {
   const { W, land } = base, N = W * W, { f, acc, defl, mask, tmp } = s;
-  for (let k = 0; k < N; k++) { acc[k] = Math.sqrt(acc[k]); mask[k] = land[k] ? 0 : 1; }
+  const wk = P.waveK ?? 1;
+  for (let k = 0; k < N; k++) { acc[k] = Math.max(0, 1 - wk * (1 - Math.sqrt(acc[k]))); mask[k] = land[k] ? 0 : 1; }
   for (let it = 0; it < P.dilate; it++) {
     for (let j = 0; j < W; j++) {
       for (let i = 0; i < W; i++) {
@@ -474,6 +477,11 @@ export function createShelterField(base, { params = SHELTER, provider = null } =
       return out;
     },
     depthAt: (x, z) => sampleGrid(base.depth, W, base.bounds, x, z, 40),
+    // параметры изменились (панель): кэш долой, поле — заново под текущий ветер
+    reset() {
+      cache.clear();
+      f.prime(f.windDir[f.windTarget]);
+    },
   };
   return f;
 }

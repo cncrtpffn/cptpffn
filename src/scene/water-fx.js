@@ -76,7 +76,25 @@ export function shelterGlsl(field) {
     if (d >= uShoreDepth - 0.05) d = 1e4;
     return breakCap(${H_PER_AMP.toFixed(4)} * sqrt(a2), d, uShelterRt.z);
   }
+  // отладка (панель «Рельеф: ветер и волны»): 1 — ветер (синий — штиль, зелёный — как в море, красный — разгон),
+  // 2 — волна по селектору, взвешенному энергией (синий — тихо, жёлтый — полная)
+  vec3 shelterOverlay(vec3 col, vec4 s) {
+    float ov = floor(uShelterRt.w * 0.5 + 0.01);
+    if (ov < 0.5) return col;
+    vec3 c;
+    if (ov < 1.5) {
+      float f = shelterWind(s);
+      c = mix(mix(vec3(0.2, 0.3, 0.9), vec3(0.2, 0.8, 0.3), smoothstep(0.15, 1.0, f)), vec3(1.0, 0.2, 0.1), smoothstep(1.0, ${P.capeMax.toFixed(3)}, f));
+    } else c = mix(vec3(0.1, 0.2, 0.7), vec3(1.0, 0.9, 0.2), mix(s.g, s.a, uShelterRt.y));
+    return mix(col, c, 0.6);
+  }
 `;
+}
+
+// SURF_GLSL с силой прибоя по месту: uSurfAmp × волна укрытия (surfAmpL ставит шейдер воды до прибоя) —
+// тихие подветренные берега
+export function surfGlslShelter() {
+  return SURF_GLSL.replaceAll('uSurfAmp', 'surfAmpL').replace('uniform float surfAmpL;', 'uniform float uSurfAmp; float surfAmpL;');
 }
 
 // Прибой и мелководье по карте берега (shore-map.js). Нужны SHORE_DAMP_GLSL (униформы карты), NOISE_GLSL,

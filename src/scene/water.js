@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAX_COMP } from '../physics/waves.js';
-import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, WAKE_POINTS, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL, shelterGlsl } from './water-fx.js';
+import { NOISE_GLSL, SHORE_DAMP_GLSL, SURF_GLSL, WAKE_GLSL, WAKE_POINTS, SKY_REFLECT_GLSL, RIPPLE_GLSL, SPARKLE_GLSL, shelterGlsl, surfGlslShelter } from './water-fx.js';
 import { wrapPi } from '../physics/wind.js';
 import { SKY_UNIFORMS_GLSL, SKY_COLOR_GLSL } from './sky.js';
 
@@ -63,7 +63,7 @@ const waveNormalGlsl = (sh) => `
   vec3 waterN;
   float rippleMod;
   {
-    float fw = length(fwidth(vWaveP));${sh ? ' vec4 shs = shelterAt(vWaveP); float shH = 0.0;' : ''}
+    float fw = length(fwidth(vWaveP));${sh ? ' vec4 shs = shF; float shH = 0.0;' : ''}
     vec3 nd = vec3(0.0);
     float hs = 0.0, asum = 0.0, ak = 0.0; vec2 gs = vec2(0.0);
     float kMod = 6.2831853 / max(uRippleModMin, 1e-3);
@@ -289,7 +289,12 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
     uniform vec4 uWave[${MAX_COMP}]; uniform vec2 uWaveAQ[${MAX_COMP}]; uniform int uWaveCount;
     varying vec2 vWaveP;`;
   // прибой: униформы карты берега даёт SHORE_DAMP_GLSL
-  const SURF_PARS = `uniform float uTime; uniform vec2 uWindDir; ${NOISE_GLSL} ${SURF_GLSL} ${RIPPLE_GLSL}`;
+  const SURF_PARS = `uniform float uTime; uniform vec2 uWindDir; ${NOISE_GLSL} ${shelter ? surfGlslShelter() : SURF_GLSL} ${RIPPLE_GLSL}`;
+  // с укрытием: одна выборка поля на пиксель (shF) — сила прибоя по месту, рябь × f^1.5 (гладь в тени),
+  // искры × mix(0.4, 1, f)
+  const SH_PIXEL = shelter ? ' vec4 shF = shelterAt(vWaveP); surfAmpL = uSurfAmp * mix(shF.g, shF.a, uShelterRt.y); float shW = shelterWind(shF);' : '';
+  const SH_RIPPLE = shelter ? ' rippleK *= pow(shW, 1.5);' : '';
+  const SH_SPARK = shelter ? ' * mix(0.4, 1.0, min(shW, 1.0))' : '';
   const WAKE_PARS = `${WAKE_GLSL} uniform vec3 uWakeColor; uniform vec3 uWakeEdgeColor;`;
   const REFLECT_PARS = `uniform vec3 uSunDir; uniform vec3 uSunColor; ${SKY_UNIFORMS_GLSL} ${SKY_COLOR_GLSL} ${SKY_REFLECT_GLSL} ${SPARKLE_GLSL} ${RIDGE_GLSL}`;
   const mat = new THREE.MeshLambertMaterial({ color: settings.color });
@@ -332,7 +337,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         ${SHORE_DAMP_GLSL}${SH} ${SURF_PARS} ${WAKE_PARS} ${REFLECT_PARS}`)
       // мелководье и пена прибоя; буруны гаснут к краю ближней воды — за ним дальняя вода рисует только кромку
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec4 sh = shoreInfo(vWaveP);
+        vec4 sh = shoreInfo(vWaveP);${SH_PIXEL}
         diffuseColor.rgb = mix(diffuseColor.rgb, uLagoon, shallowMix(sh));
         float surfLines = 1.0 - smoothstep(uRadius * 0.6, uRadius * 0.9, length(vWaveP - uCenter));
         float waterFoam = surfFoam(vWaveP, sh, surfLines);
@@ -345,7 +350,7 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.25, 0.3), wk.w);
         // на пене и следе нет ни отражений, ни ряби
         waterFoam = clamp(max(waterFoam, max(wk.x, max(wk.y, wk.z))), 0.0, 1.0);
-        float rippleK = 1.0 - waterFoam;`)
+        float rippleK = 1.0 - waterFoam;${SH_RIPPLE}`)
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>
         ${WATER_SHADOW_GLSL(shadowTaps)}`)
       // нормаль по пикселю, а не по вершинам: сетка короче коротких компонент не передаёт,
@@ -356,12 +361,12 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
       // отражения — до тени: тень на воде остаётся читаемой
       .replace('#include <opaque_fragment>', `
         outgoingLight = skyReflect(outgoingLight, waterN, vWaterPos, 1.0 - waterFoam);
-        outgoingLight += sparkle(waterN, vWaterPos, 1.0 - waterFoam);
+        outgoingLight += sparkle(waterN, vWaterPos, (1.0 - waterFoam)${SH_SPARK});
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
           outgoingLight = mix(outgoingLight, uShadowColor, waterShadow());
         #endif
         // отладка — поверх света и тени, чтобы линии читались
-        outgoingLight = rippleModOverlay(outgoingLight, rippleMod * rippleK);
+        outgoingLight = rippleModOverlay(outgoingLight, rippleMod * rippleK);${shelter ? ' outgoingLight = shelterOverlay(outgoingLight, shF);' : ''}
         outgoingLight = ridgeOverlay(outgoingLight, vWaveP);
         #include <opaque_fragment>`);
   };
@@ -395,18 +400,18 @@ export function createWater(waves, { size = 440, segments = 176, focus = 0.35, s
         ${WAVE_UNIFORMS} ${SHORE_DAMP_GLSL}${SH} ${SURF_PARS} ${REFLECT_PARS}`)
       // мелководье и пена у кромки — как у ближней воды, без бурунов
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec4 sh = shoreInfo(vWaveP);
+        vec4 sh = shoreInfo(vWaveP);${SH_PIXEL}
         diffuseColor.rgb = mix(diffuseColor.rgb, uLagoon, shallowMix(sh));
         float farFoam = surfFoam(vWaveP, sh, 0.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, farFoam);
-        float rippleK = 1.0 - farFoam;`)
+        float rippleK = 1.0 - farFoam;${SH_RIPPLE}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         ${WAVE_NORMAL}`)
       // те же отражения, иначе на стыке с ближней водой видна граница яркости
       .replace('#include <opaque_fragment>', `
         outgoingLight = skyReflect(outgoingLight, waterN, vec3(vWaveP.x, -0.08, vWaveP.y), 1.0 - farFoam);
-        outgoingLight += sparkle(waterN, vec3(vWaveP.x, -0.08, vWaveP.y), 1.0 - farFoam);
-        outgoingLight = rippleModOverlay(outgoingLight, rippleMod * rippleK);
+        outgoingLight += sparkle(waterN, vec3(vWaveP.x, -0.08, vWaveP.y), (1.0 - farFoam)${SH_SPARK});
+        outgoingLight = rippleModOverlay(outgoingLight, rippleMod * rippleK);${shelter ? ' outgoingLight = shelterOverlay(outgoingLight, shF);' : ''}
         outgoingLight = ridgeOverlay(outgoingLight, vWaveP);
         #include <opaque_fragment>`);
   };

@@ -11,7 +11,7 @@ import { attachShadowCasters } from './scene/shadow-casters.js';
 import { freezeStatic } from './scene/merge-static.js';
 import { createWake } from './scene/wake.js';
 import { bakeShoreMap, shoreDamp } from './scene/shore-map.js';
-import { buildShelterBase, createShelterField } from './physics/shelter.js';
+import { SHELTER, buildShelterBase, createShelterField } from './physics/shelter.js';
 import { shelterExtras } from './scene/shelter-extras.js';
 import { createBoatMesh, hullGeometry } from './scene/boat-mesh.js';
 import { createParticles } from './scene/particles.js';
@@ -204,7 +204,7 @@ waves.damp = (x, z) => shoreDamp(shoreMap.depthAt(x, z));
 // ?shelter=0 — выключить. Основа с пологом и постройками; поле под ветер считается после ?wind/?winddir (prime)
 const shelterOn = 'shelter' in P ? P.shelter !== '0' : !!MAP.shelter;
 const shelter = shelterOn
-  ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) })), () => null)
+  ? optional('shelter', t('feat.shelter'), () => createShelterField(buildShelterBase(world.hf, { extra: shelterExtras(world) }), { params: { ...SHELTER } }), () => null)
   : null;
 waves.field = shelter;
 wind.field = shelter;
@@ -331,7 +331,7 @@ const actions = {
     hud.toast(t('toast.rescued'));
   },
 };
-const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, actions, start: START, resolution, perfOverlay }));
+const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter, actions, start: START, resolution, perfOverlay }));
 input.bindKeyHints(document.getElementById('hud'));
 // ассистент («авто-матрос», src/physics/assist.js): ведёт всё, кроме руля; шкот заменяет телеграф.
 // По умолчанию выключен, выбор помнится; ?assist=0|1 — задать на этот запуск
