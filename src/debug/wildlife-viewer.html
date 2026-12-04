@@ -4,13 +4,20 @@
   <meta charset="utf-8">
   <title>Wildlife viewer</title>
   <!-- Стенд моделей живности (docs/changes/wildlife). Открывать с корня проекта: /src/debug/wildlife-viewer.html
+       Мышью — орбита (левая кнопка — вращать, правая — двигать, колесо — ближе/дальше); клик по модели в ряду — открыть её отдельно.
        Параметры URL: sp (gull|cormorant|swallow|crow|seal|fish|all; по умолчанию all — все в ряд рядом с моряком и
        линейкой 1 м), pose (имя позы из src/wildlife/species.js; по умолчанию fly / haul / swim), t (с), live=1,
-       views (turn — 4 ракурса | cycle — 4 фазы цикла с одного ракурса), cam (x,y,z,tx,ty,tz — вместо первого ракурса),
+       views (turn — 4 ракурса | cycle — 4 фазы цикла с одного ракурса; без орбиты), cam (x,y,z,tx,ty,tz — начальная камера),
        water (0/1 — полупрозрачная вода на уровне 0; по умолчанию у плавающих поз) -->
   <style>html, body { margin: 0; height: 100%; background: #b9ccd8; overflow: hidden; } canvas { display: block; }
     .lbl { position: absolute; font: 12px sans-serif; color: #fff; background: #0006; padding: 2px 6px; }
-    #info { position: absolute; right: 0; bottom: 0; font: 12px sans-serif; color: #fff; background: #0008; padding: 4px 8px; }</style>
+    .lbl.mark { transform: translate(-50%, 6px); border-radius: 3px; white-space: nowrap; pointer-events: none; }
+    #info { position: absolute; right: 0; bottom: 0; font: 12px sans-serif; color: #fff; background: #0008; padding: 4px 8px; }
+    #panel { position: absolute; top: 8px; left: 8px; font: 12px sans-serif; color: #fff; background: #000b; padding: 8px 10px; border-radius: 4px; min-width: 180px; }
+    #panel label { display: flex; justify-content: space-between; gap: 8px; align-items: center; line-height: 24px; }
+    #panel select, #panel input { font: inherit; }
+    #panel .hint { margin-top: 4px; color: #fffc; }
+    #panel a { color: #9fe8ff; }</style>
   <script type="importmap">
   { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -19,8 +26,10 @@
 </head>
 <body>
 <div id="info"></div>
+<div id="panel"></div>
 <script type="module">
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SPECIES } from '../wildlife/species.js';
 import { writePose } from '../wildlife/pose.js';
 import { composePose } from '../wildlife/math.js';
@@ -34,6 +43,8 @@ const SP = q.get('sp') || 'all';
 const ALL = SP === 'all';
 const T = num('t', 0.1);
 const CYCLE = q.get('views') === 'cycle';
+const TURN = q.get('views') === 'turn';
+const LIVE = q.get('live') === '1';
 const DEFAULT_POSE = { bird: 'fly', seal: 'haul', fish: 'swim' };
 const poseOf = (sp, want) => {
   const s = SPECIES[sp];
@@ -126,11 +137,11 @@ function update(t) {
   }
 }
 
-// ракурсы: [позиция, цель, fov, подпись, сдвиг времени для views=cycle]
+// ракурсы: [позиция, цель, fov, подпись, сдвиг времени для views=cycle]; первый — начальный для орбиты
 let VIEWS;
 if (ALL) {
   VIEWS = [
-    [[0.6, 0.75, 4.6], [0.6, 0.55, -0.4], 40, 'все в ряд: профиль (моряк сидит, линейка 1 м)'],
+    [[0.5, 0.9, 5.6], [0.5, 0.55, -0.4], 40, 'все в ряд: профиль (моряк сидит, линейка 1 м)'],
     [[0.6, 4.2, 3.2], [0.6, 0.5, -0.6], 40, 'сверху спереди'],
   ];
 } else {
@@ -150,13 +161,17 @@ if (ALL) {
     ];
   }
 }
-if (q.has('cam')) { const v = q.get('cam').split(',').map(Number); VIEWS[0] = [v.slice(0, 3), v.slice(3, 6), 40, 'cam']; }
+if (q.has('cam')) { const v = q.get('cam').split(',').map(Number); VIEWS[0] = [v.slice(0, 3), v.slice(3, 6), VIEWS[0][2], 'cam']; }
+const MULTI = TURN || CYCLE; // ракурсы сеткой, без орбиты; иначе одна камера на весь экран с OrbitControls
+if (!MULTI) VIEWS = VIEWS.slice(0, 1);
 const cams = VIEWS.map(([p, t, fov]) => { const c = new THREE.PerspectiveCamera(fov, 1, 0.02, 200); c.position.set(...p); c.lookAt(...t); return c; });
-const grid = (i) => (ALL ? { x: 0, y: i ? 0 : 0.5, w: 1, h: 0.5 } : { x: (i % 2) * 0.5, y: i > 1 ? 0 : 0.5, w: 0.5, h: 0.5 });
-VIEWS.forEach(([, , , name], i) => {
+const grid = (i) => (!MULTI ? { x: 0, y: 0, w: 1, h: 1 }
+  : ALL ? { x: 0, y: i ? 0 : 0.5, w: 1, h: 0.5 } : { x: (i % 2) * 0.5, y: i > 1 ? 0 : 0.5, w: 0.5, h: 0.5 });
+if (MULTI) VIEWS.forEach(([, , , name], i) => {
   const g = grid(i), d = document.createElement('div');
   d.className = 'lbl'; d.textContent = name;
   d.style.left = g.x * 100 + '%'; d.style.top = (1 - g.y - g.h) * 100 + '%';
+  if (i === 0) d.style.left = '220px'; // не под панелью
   document.body.appendChild(d);
 });
 const label = () => {
@@ -164,23 +179,124 @@ const label = () => {
   document.getElementById('info').textContent = `${info.join(' · ')}${poses} · t = ${T.toFixed(2)} с`;
 };
 
-function render(t) {
+// подписи видов на земле под нижним рядом (ниже точки: мелких ласточку и рыбку не закрывают) (только в орбите по всем)
+const tmp = new THREE.Vector3();
+const marks = (ALL && !MULTI ? items.filter((it) => it.y < 1) : []).map((it) => {
+  const el = document.createElement('div');
+  el.className = 'lbl mark'; el.textContent = SPECIES[it.sp].name;
+  document.body.appendChild(el);
+  return { el, p: new THREE.Vector3(it.x, 0, 0) };
+});
+
+let tNow = T;
+function render(t = tNow) {
+  tNow = t;
+  const W = innerWidth, H = innerHeight;
   cams.forEach((c, i) => {
     update(t + (VIEWS[i][4] ?? 0));
-    const g = grid(i), W = innerWidth, H = innerHeight;
+    const g = grid(i);
     c.aspect = (g.w * W) / (g.h * H); c.updateProjectionMatrix();
     renderer.setViewport(g.x * W, g.y * H, g.w * W, g.h * H); renderer.setScissor(g.x * W, g.y * H, g.w * W, g.h * H);
     renderer.render(scene, c);
   });
+  for (const m of marks) {
+    tmp.copy(m.p).project(cams[0]);
+    const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+    m.el.style.visibility = vis ? '' : 'hidden';
+    if (vis) { m.el.style.left = `${(tmp.x + 1) / 2 * W}px`; m.el.style.top = `${(1 - tmp.y) / 2 * H}px`; }
+  }
 }
+
+// орбита
+let controls = null;
+if (!MULTI) {
+  controls = new OrbitControls(cams[0], renderer.domElement);
+  controls.target.set(...VIEWS[0][1]);
+  controls.update();
+  if (!LIVE) controls.addEventListener('change', () => render());
+}
+
+// перезагрузка с новыми параметрами URL, как в props-viewer
+function go(changes) {
+  for (const [k, v] of Object.entries(changes)) (v === null || v === undefined) ? q.delete(k) : q.set(k, v);
+  location.search = q.toString();
+}
+
+// клик без перетаскивания по особи в ряду — открыть вид отдельно в той же позе. Ищем на экране ближайший центр особи:
+// лучом по InstancedMesh не годится — меш деформируется в шейдере, а ласточка и рыбка мелкие
+if (ALL && !MULTI) {
+  let down = null;
+  const pick = (cx, cy) => {
+    const W = innerWidth, H = innerHeight, cam = cams[0];
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    let best = null, bestD = Infinity;
+    for (const it of items) {
+      const s = SPECIES[it.sp], r = meshes[it.sp].model.geometry.boundingSphere.radius * s.scale;
+      const P = s.poses[it.pose], y = it.y + (it.pose === 'fly' ? 0 : (P.y ?? 0)) * s.scale;
+      const c = new THREE.Vector3(it.x, y, it.z);
+      const e = c.clone().addScaledVector(right, r).project(cam);
+      c.project(cam);
+      if (c.z > 1) continue;
+      const px = (c.x + 1) / 2 * W, py = (1 - c.y) / 2 * H;
+      const pr = Math.hypot((e.x - c.x) / 2 * W, (e.y - c.y) / 2 * H);
+      const d = Math.hypot(cx - px, cy - py);
+      if (d < Math.max(pr, 20) && d < bestD) { best = it; bestD = d; }
+    }
+    return best;
+  };
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    const it = pick(e.clientX, e.clientY);
+    if (it) go({ sp: it.sp, pose: it.pose, cam: null, water: null });
+  });
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (e.buttons) return;
+    renderer.domElement.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : '';
+  });
+}
+
+// панель: вид, поза, вживую, назад к ряду
+const panel = document.getElementById('panel');
+function row(name, input) {
+  const l = document.createElement('label');
+  l.append(name, input);
+  panel.appendChild(l);
+  return input;
+}
+function select(options, value) {
+  const s = document.createElement('select');
+  for (const [v, t] of options) s.add(new Option(t, v, false, v === value));
+  return s;
+}
+row('вид', select([['all', 'все в ряд'], ...MODEL_IDS.map((sp) => [sp, SPECIES[sp].name])], SP))
+  .addEventListener('change', (e) => go({ sp: e.target.value, pose: null, cam: null, water: null }));
+if (!ALL) row('поза', select(Object.keys(SPECIES[SP].poses).map((p) => [p, p]), items[0].pose))
+  .addEventListener('change', (e) => go({ pose: e.target.value, water: null }));
+row('ракурсы', select([['', 'орбита'], ['turn', '4 ракурса'], ...(ALL ? [] : [['cycle', '4 фазы']])], q.get('views') ?? ''))
+  .addEventListener('change', (e) => go({ views: e.target.value || null }));
+const liveIn = row('вживую', Object.assign(document.createElement('input'), { type: 'checkbox', checked: LIVE }));
+liveIn.addEventListener('change', () => go({ live: liveIn.checked ? '1' : null }));
+const hint = document.createElement('div');
+hint.className = 'hint';
+hint.textContent = MULTI ? '' : ALL ? 'клик по модели — открыть' : 'мышь: вращать / двигать (правая) / колесо';
+panel.appendChild(hint);
+if (!ALL) {
+  const back = document.createElement('a');
+  back.href = '?';
+  back.textContent = '← все в ряд';
+  panel.appendChild(back);
+}
+window.__wildlifeView = { scene, cams, controls, render: () => render() };
+
 label();
 render(T);
-if (q.get('live') === '1') {
+if (LIVE) {
   const t0 = performance.now() / 1000 - T;
   const loop = () => { render(performance.now() / 1000 - t0); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 }
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); render(T); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); render(); });
 </script>
 </body>
 </html>

@@ -83,10 +83,11 @@
         <li><a href="src/debug/map-viewer.html?layers=terrain,depth,grid,labels">?layers=terrain,depth,grid,labels</a> <span>— глубины</span></li>
         <li><a href="src/debug/map-viewer.html?layers=terrain,plan,build,grid,labels">?layers=terrain,plan,build,grid,labels</a> <span>— план поселений</span></li>
         <li><a href="src/debug/map-viewer.html?layers=terrain,biome,regions,labels">?layers=terrain,biome,regions,labels</a> <span>— биомы и области</span></li>
+        <li><a href="src/debug/map-viewer.html?layers=terrain,wildlife,grid,labels">?layers=terrain,wildlife,grid,labels</a> <span>— места живности</span></li>
         <li><a href="src/debug/map-viewer.html?veg=0&amp;bench=5">?veg=0&amp;bench=5</a> <span>— без растительности, бенч 5 с</span></li>
       </ul>
       <p class="params">Параметры: <code>map</code> (demo | archipelago), <code>layers</code> (terrain, height, biome, zones,
-        regions, plan, veg, build, lod, depth, dist, normal, sites, grid, labels), <code>autoregions=1</code>, <code>veg</code>,
+        regions, plan, veg, build, lod, depth, dist, normal, sites, wildlife, grid, labels), <code>autoregions=1</code>, <code>veg</code>,
         <code>tstep</code> (шаг меша, м), <code>bench</code> (с), <code>cam=x,z,h,pitch,yaw</code>.</p>
     </section>
 
@@ -138,16 +139,19 @@
 
     <section class="card">
       <h3><a class="open" href="src/debug/wildlife-viewer.html">Живность</a></h3>
-      <p>Модели птиц, тюленя и рыбки с анимацией из шейдера: все в ряд рядом с моряком и линейкой 1 м или один вид в четырёх ракурсах.</p>
+      <p>Модели птиц, тюленя и рыбки с анимацией из шейдера: все в ряд рядом с моряком и линейкой 1 м.
+        Клик по модели открывает её отдельно, мышью — орбита (левая кнопка вращает, правая двигает, колесо приближает); вид, поза и ракурсы — в панели.</p>
       <p class="when">Когда: правишь модели и позы живности (src/scene/wildlife, src/wildlife/species.js).</p>
       <ul class="links">
+        <li><a href="src/debug/wildlife-viewer.html?sp=all">?sp=all</a> <span>— все виды в ряд (по умолчанию)</span></li>
         <li><a href="src/debug/wildlife-viewer.html?sp=gull&amp;views=cycle">?sp=gull&amp;views=cycle</a> <span>— четыре фазы взмаха</span></li>
         <li><a href="src/debug/wildlife-viewer.html?sp=gull&amp;pose=perch">?sp=gull&amp;pose=perch</a> <span>— чайка сидит</span></li>
+        <li><a href="src/debug/wildlife-viewer.html?sp=seal&amp;views=turn">?sp=seal&amp;views=turn</a> <span>— тюлень в четырёх ракурсах</span></li>
         <li><a href="src/debug/wildlife-viewer.html?sp=cormorant&amp;pose=dry">?sp=cormorant&amp;pose=dry</a> <span>— баклан сушит крылья</span></li>
         <li><a href="src/debug/wildlife-viewer.html?sp=seal&amp;pose=swim&amp;live=1">?sp=seal&amp;pose=swim&amp;live=1</a> <span>— тюлень плывёт, вживую</span></li>
       </ul>
       <p class="params">Параметры: <code>sp</code> (gull | cormorant | swallow | crow | seal | fish | all), <code>pose</code>, <code>t</code> (с), <code>live=1</code>,
-        <code>views</code> (turn | cycle), <code>cam</code>, <code>water</code> (0/1).</p>
+        <code>views</code> (turn | cycle — сеткой, без орбиты), <code>cam</code> (начальная камера), <code>water</code> (0/1).</p>
     </section>
   </div>
 
@@ -163,6 +167,9 @@
         <li><a href="index.html?t=30&amp;twa=60&amp;wind=9&amp;cam=chase&amp;reefs=1&amp;board=0&amp;tod=0.9">?t=30&amp;twa=60&amp;wind=9&amp;cam=chase&amp;reefs=1&amp;board=0&amp;tod=0.9</a> <span>— воспроизводимая сцена из README</span></li>
         <li><a href="index.html?tod=0.9&amp;clouds=cumulus">?tod=0.9&amp;clouds=cumulus</a> <span>— вечер, кучевые облака</span></li>
         <li><a href="index.html?wind=14&amp;reefs=2&amp;cam=chase&amp;auto=1">?wind=14&amp;reefs=2&amp;cam=chase&amp;auto=1</a> <span>— свежий ветер под автопилотом</span></li>
+        <li><a href="index.html?wildlife=show">?wildlife=show</a> <span>— живность: отладочная сцена у лодки</span></li>
+        <li><a href="index.html?pos=-620,-30,25&amp;tod=0.5">?pos=-620,-30,25&amp;tod=0.5</a> <span>— тюлени на Западной гряде</span></li>
+        <li><a href="index.html?pos=-560,-150,25">?pos=-560,-150,25</a> <span>— ласточки и вороны у Оливето</span></li>
         <li><a href="index.html?map=archipelago">?map=archipelago</a> <span>— карта «Архипелаг» 3×3 км (заморожена)</span></li>
       </ul>
     </section>
@@ -175,7 +182,7 @@
 __sim.env.setTimeOfDay(0.8)
 polar(10)                          // поляра при 10 м/с
 runCase({ tws: 12, twa: 60, reefs: 1 })</pre>
-      <p class="when">На стендах свои объекты: <code>__props</code> в библиотеке объектов, <code>__sailor</code> у моряка.</p>
+      <p class="when">На стендах свои объекты: <code>__props</code> в библиотеке объектов, <code>__sailor</code> у моряка, <code>__wildlife</code> на стенде живности.</p>
     </section>
   </div>
 

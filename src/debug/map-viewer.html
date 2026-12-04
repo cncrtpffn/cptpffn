@@ -7,7 +7,7 @@
        Управление: ЛКМ — тащить карту, WASD — двигаться (Shift — быстрее), Ctrl + мышь — угол к горизонту (Y) и курс (X),
        колесо — высота камеры.
        Параметры URL: map (карта из src/maps/index.js: demo — по умолчанию, archipelago — 3×3 км),
-       layers (через запятую: terrain,height,biome,zones,regions,plan,veg,build,lod,depth,dist,normal,sites,grid,labels;
+       layers (через запятую: terrain,height,biome,zones,regions,plan,veg,build,lod,depth,dist,normal,sites,wildlife,grid,labels;
        по умолчанию terrain,grid,labels,veg,build,lod), autoregions=1 (пересчитать области биомов по правилам
        map.biomeRules, показать их и код для вставки в map.biomeRegions; ручные области сохраняются),
        veg (множитель плотности растительности, по умолчанию 1), bench (секунды: сразу запустить бенч),
@@ -28,13 +28,14 @@
     #right { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
     #right > * { pointer-events: auto; }
     #compass { width: 72px; height: 72px; cursor: pointer; filter: drop-shadow(0 1px 2px #0008); }
-    #legend, #planLegend { color: #fff; background: #000a; padding: 6px 10px; border-radius: 4px; line-height: 18px; }
-    #legend i, #planLegend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
-    #planLegend summary { cursor: pointer; font-weight: bold; user-select: none; }
+    #legend, #planLegend, #wildLegend { color: #fff; background: #000a; padding: 6px 10px; border-radius: 4px; line-height: 18px; }
+    #legend i, #planLegend i, #wildLegend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
+    #planLegend summary, #wildLegend summary { cursor: pointer; font-weight: bold; user-select: none; }
     #planLegend h4 { margin: 6px 0 0; font-size: 11px; font-weight: normal; color: #fff9; }
     #planLegend i.ln { width: 22px; height: 4px; border-radius: 0; vertical-align: 3px; }
     #planLegend i.rc { background: none !important; border: 2px solid; width: 10px; height: 8px; }
-    #planLegend i.dot { border-radius: 50%; border: 2px solid #fff; width: 8px; height: 8px; }
+    #wildLegend p { margin: 6px 0 0; color: #fffc; max-width: 220px; }
+    #planLegend i.dot, #wildLegend i.dot { border-radius: 50%; border: 2px solid #fff; width: 8px; height: 8px; }
     #tool { position: absolute; right: 8px; bottom: 44px; width: 560px; max-width: calc(100% - 16px); color: #fff; background: #000c; padding: 6px 10px; border-radius: 4px; }
     #tool textarea { width: 100%; height: 160px; box-sizing: border-box; font: 11px ui-monospace, monospace; background: #111; color: #cfe; border: 0; }
     #panel button { margin-top: 4px; font: inherit; cursor: pointer; }
@@ -62,6 +63,7 @@
   </svg>
   <div id="legend" hidden></div>
   <details id="planLegend" open hidden><summary>план поселений</summary></details>
+  <details id="wildLegend" open hidden><summary>живность: места</summary></details>
 </div>
 <div id="tool" hidden></div>
 <div id="help">ЛКМ — тащить · WASD — ход · Q/E — поворот · R/F — выше/ниже (Shift — быстрее) · Ctrl+мышь — наклон и курс · колесо — высота</div>
@@ -77,6 +79,9 @@ import { buildWorld } from '../scene/terrain/world.js';
 import { MAPS } from '../maps/index.js';
 import { STRUCTURES } from '../scene/structures/index.js';
 import { PLAN_ZONES } from '../scene/terrain/settlement-plan.js';
+import { buildHabitats } from '../wildlife/habitats.js';
+import { SPECIES } from '../wildlife/species.js';
+import { BUOY_PERCH } from '../scene/environment.js';
 
 const q = new URLSearchParams(location.search);
 const MAP = MAPS[q.get('map')] ?? MAPS.demo;
@@ -569,6 +574,67 @@ const planLegendEl = document.getElementById('planLegend');
   ].join(''));
 }
 
+// слой wildlife: места живности — тем же buildHabitats и с тем же сидом, что в игре (src/scene/wildlife/index.js),
+// но без буёв квестов: их точек посадки здесь нет
+const wildGroup = new THREE.Group(), wildMarks = [];
+const wildLegendEl = document.getElementById('wildLegend');
+{
+  const WC = { colony: 0xffffff, reef: 0xffa040, perch: 0xffffff, raft: 0x40c8ff, haul: 0xff5fa0, spot: 0xff5fa0, school: 0xc8d8e0 };
+  const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+  let hab = null;
+  if (MAP.wildlife) {
+    const t = performance.now(), ground = terrain.userData.heightAt ?? hf.sample;
+    const buoys = world.buoys.map((d) => ({ x: d.x, z: d.z, perch: BUOY_PERCH[d.kind ?? 'regatta'] ?? null }));
+    hab = buildHabitats({ map: MAP, hf, buoys, seed: MAP.seed ?? 1, ground });
+    console.log(`места живности ${(performance.now() - t).toFixed(0)} мс: колоний ${hab.colonies.length}, лежбищ ${hab.haulouts.length}, точек косяков ${hab.schoolSpots.length}`);
+    const ring = (x, z, r, y, color) => {
+      const pts = Array.from({ length: 48 }, (_, i) => new THREE.Vector3(x + r * Math.cos(i / 24 * Math.PI), y, z + r * Math.sin(i / 24 * Math.PI)));
+      wildGroup.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, depthTest: false })));
+    };
+    const points = (list, color, size, lift = 0.3) => {
+      if (!list.length) return;
+      const g = new THREE.BufferGeometry().setFromPoints(list.map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + lift, p.z)));
+      const m = new THREE.Points(g, new THREE.PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false }));
+      m.renderOrder = 3;
+      wildGroup.add(m);
+    };
+    const label = (text, x, y, z) => {
+      wildMarks.push(mark('lbl site', text, new THREE.Vector3(x, y, z)));
+      marks[marks.length - 1].layer = 'wildlife';
+    };
+    // сколько птиц у колонии при плотности 1 — из данных видов
+    const birds = [['чайки', (c) => c.size], ...[['бакланы', 'cormorant'], ['ласточки', 'swallow'], ['вороны', 'crow']]
+      .map(([n, sp]) => [n, (c) => SPECIES[sp].beh.quota[c.type] ?? 0])];
+    for (const c of hab.colonies) {
+      const y = Math.max(0, ground(c.x, c.z)) + 1;
+      ring(c.x, c.z, c.r, y, c.type === 'reef' ? WC.reef : WC.colony);
+      points(c.perches, WC.perch, 4);
+      points(c.rafts, WC.raft, 4);
+      label([c.id ?? c.type, ...birds.map(([n, f]) => [n, f(c)]).filter(([, k]) => k).map(([n, k]) => `${n} ${k}`)].join(' · '), c.x, y, c.z + c.r + 6); // под кольцом: в центре уже подпись места
+    }
+    for (const h of hab.haulouts) {
+      ring(h.x, h.z, 22, 1, WC.haul);
+      points(h.spots, WC.spot, 5);
+      label(`тюлени · ${h.type === 'reef' ? 'риф' : 'песок'} · мест ${h.spots.length} (до ${SPECIES.seal.beh.quota[h.type]})`, h.x, 2, h.z + 30);
+    }
+    points(hab.schoolSpots, WC.school, 4, 0.2);
+  }
+  wildGroup.visible = false;
+  scene.add(wildGroup);
+  const row = (cls, color, text) => `<div><i class="${cls}" style="background:${hex(color)}"></i>${text}</div>`;
+  const ringRow = (color, text) => `<div><i style="background:none;border:2px solid ${hex(color)};border-radius:50%;width:8px;height:8px"></i>${text}</div>`;
+  wildLegendEl.insertAdjacentHTML('beforeend', hab ? [
+    ringRow(WC.colony, 'колония: порт, посёлок, маяк, причал'),
+    ringRow(WC.reef, 'колония на рифе'),
+    row('dot', WC.perch, 'куда садятся птицы'),
+    row('dot', WC.raft, 'где чайки сидят на воде'),
+    ringRow(WC.haul, 'лежбище тюленей'),
+    row('dot', WC.spot, 'место тюленя на лежбище'),
+    row('dot', WC.school, 'где ходят косяки рыбы'),
+    `<p>колоний ${hab.colonies.length}, лежбищ ${hab.haulouts.length}, точек косяков ${hab.schoolSpots.length}. Птиц — при плотности 1. Буёв квестов на стенде нет, точек на них тоже.</p>`,
+  ].join('') : '<p>на этой карте живности нет (map.wildlife)</p>');
+}
+
 // слои
 const LAYERS = {
   terrain: (on) => { syncTerrain(); env.buoys.forEach((g) => { g.visible = on; }); },
@@ -580,10 +646,11 @@ const LAYERS = {
   dist: (on) => { sea.material.uniforms.uDist.value = +on; },
   normal: (on) => { sea.material.uniforms.uNormal.value = +on; },
   sites: (on) => { sites.visible = on; },
+  wildlife: (on) => { wildGroup.visible = on; wildMarks.forEach((el) => { el.hidden = !on; }); wildLegendEl.hidden = !on; },
   grid: (on) => { grid.visible = on; coordEls.forEach((el) => { el.style.display = on ? '' : 'none'; }); },
   labels: (on) => { labels.visible = on; marks.forEach((m) => { if (!m.layer) m.el.hidden = !on; }); },
 };
-const NAMES = { terrain: 'рельеф', height: 'высоты и изобаты 5 м', biome: 'биомы (выбор для растительности)', zones: 'зоны', regions: 'области биомов', plan: 'план поселений', veg: 'растительность', build: 'постройки и дороги', lod: 'LOD растительности', depth: 'глубина', dist: 'до берега', normal: 'нормаль берега', sites: 'точки прибоя', grid: `сетка ${GRID} м`, labels: 'подписи' };
+const NAMES = { terrain: 'рельеф', height: 'высоты и изобаты 5 м', biome: 'биомы (выбор для растительности)', zones: 'зоны', regions: 'области биомов', plan: 'план поселений', veg: 'растительность', build: 'постройки и дороги', lod: 'LOD растительности', depth: 'глубина', dist: 'до берега', normal: 'нормаль берега', sites: 'точки прибоя', wildlife: 'живность: места', grid: `сетка ${GRID} м`, labels: 'подписи' };
 const layerOn = new Set((q.get('layers') ?? 'terrain,grid,labels,veg,build,lod').split(',').map((s) => s.trim()));
 const panel = document.getElementById('panel');
 for (const name of Object.keys(LAYERS)) {
