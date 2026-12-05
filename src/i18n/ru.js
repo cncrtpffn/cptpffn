@@ -226,6 +226,7 @@ export default {
   'weather.gustStrength': 'Сила порывов',
   'weather.shift': 'Заходы, ±°',
   'weather.preset': 'Пресет',
+  'weather.drift': 'Погода меняется',
   'weather.preset.calm': 'Штиль',
   'weather.preset.light': 'Лёгкий бриз',
   'weather.preset.moderate': 'Умеренный',

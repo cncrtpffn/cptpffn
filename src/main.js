@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOAT, SEA, SCENE, DEG } from './config.js';
 import { Wind } from './physics/wind.js';
+import { createWeatherDrift } from './physics/weather-drift.js';
 import { Waves } from './physics/waves.js';
 import { Boat, crewMove } from './physics/boat.js';
 import { createAssist } from './physics/assist.js';
@@ -69,6 +70,8 @@ const START_JSON = await fetch('start.json').then((r) => {
 });
 // содержимое панели «Погода и сцена»; не загрузилось — панель выключится (optional), игра идёт
 const WEATHER_MENU = await fetch('src/ui/weather-menu.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// пресеты ветра и их облачность — панель и смена погоды; не загрузились — без обоих
+const WEATHER_PRESETS = await fetch('src/data/weather-presets.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 // URL-параметры — реестр src/params.js (он же таблица на tools.html).
 // ?map=<id> — карта по полю высот (src/maps/index.js), без него — демо; ?pos=x,z[,курс°] — старт лодки
 // (без него — старт карты map.start, иначе start.json); туда же возвращает «Вернуть лодку»
@@ -346,7 +349,17 @@ const actions = {
     hud.toast(t('toast.rescued'));
   },
 };
-const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter, actions, start: START, resolution, perfOverlay }));
+// смена погоды (src/physics/weather-drift.js): 1–2 раза за сутки новый ветер; не в уроке (ветер задаёт урок), ?drift=0 — выключить
+const drift = WEATHER_PRESETS && !LESSON ? createWeatherDrift({
+  presets: WEATHER_PRESETS, wind, preset: START.weather.preset, seed: (Math.random() * 2 ** 32) >>> 0, daySeconds: env.clock.daySeconds,
+  onPreset: (id, clouds) => {
+    env.setCloudType(clouds);
+    if (panel) { panel.state.preset = id; panel.state.clouds = clouds; panel.refreshWeather(); }
+    if (debugLog) console.log(`[weather] пресет ${id}, облака ${clouds}`);
+  },
+}) : null;
+if (drift && P.drift === 0) drift.enabled = false;
+const panel = optional('panel', t('feat.panel'), () => createWeatherPanel({ menu: WEATHER_MENU, presets: WEATHER_PRESETS, drift, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter, actions, start: START, resolution, perfOverlay }));
 input.bindKeyHints(document.getElementById('hud'));
 // ассистент («авто-матрос», src/physics/assist.js): ведёт всё, кроме руля; шкот заменяет телеграф.
 // По умолчанию выключен, выбор помнится; ?assist=0|1 — задать на этот запуск
@@ -674,10 +687,13 @@ try {
 // Во время урока не пишем — лодку перенёс урок; после перезагрузки она там, где была до урока
 let saveOn = useSave && !!store, saveTimer = 0, savedAt = saved?.at ?? 0;
 // время — с часов окружения (идёт само), облака и пресет — из панели погоды
-const sceneState = () => ({ ...(panel?.state ?? { clouds: START.weather.clouds, preset: START.weather.preset }), timeOfDay: env.timeOfDay });
+// посреди смены погоды пишется её цель (drift.settled), иначе после загрузки застрял бы штиль или шторм
+const sceneState = (goal) => ({ ...(panel?.state ?? { clouds: START.weather.clouds, preset: START.weather.preset }),
+  ...(goal && { preset: goal.preset, clouds: goal.clouds }), timeOfDay: env.timeOfDay });
 function saveNow() {
   if (!saveOn || quests?.lessonActive) return;
-  const w = snapshot({ mapId: MAP_ID, boat, wind, sea, scene: sceneState(), cam: followCam });
+  const goal = drift?.settled();
+  const w = snapshot({ mapId: MAP_ID, boat, wind: goal ?? wind, sea, scene: sceneState(goal), cam: followCam });
   if (writeSave(store, w)) savedAt = w.at;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -787,6 +803,7 @@ let last = performance.now();
 let acc = 0;
 let contactSeen = 0;
 let telegraphAxis = 0; // телеграф переключается по фронту: удержание ↑ — один шаг
+let driftUi = 0; // во время смены погоды панель обновляет баллы Бофорта два раза в секунду
 function frame(now) {
   requestAnimationFrame(frame);
   // ошибка в кадре не останавливает цикл: необязательные фичи выключаются в tick, остальное — в лог (guardFrame)
@@ -801,6 +818,11 @@ function step(now) {
   const halted = paused || (touch && phoneLandscape.matches) || !!quests?.halted;
   if (!halted) {
     acc += dt;
+    // погода меняется, пока идут часы суток (стоят в уроке и с ?tod)
+    if (drift && env.clock.running) {
+      drift.update(dt, env.clock.daySeconds);
+      if (drift.event && panel && (driftUi += dt) > 0.5) { driftUi = 0; panel.refreshWeather(); }
+    }
     const seaState = sea.auto ? Math.min(1, 0.006 * wind.baseSpeed * wind.baseSpeed) : sea.state;
     if (sea.auto) sea.state = seaState;
     waves.configure(seaState * SEA.maxHeight, wind.baseDirDeg * DEG, wind.baseSpeed);
@@ -887,4 +909,4 @@ diag.started();
 requestAnimationFrame(frame);
 
 // отладка из консоли
-window.__sim = { shelter, wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };
+window.__sim = { shelter, drift, panel, wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };

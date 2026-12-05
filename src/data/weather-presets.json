@@ -1,0 +1,11 @@
+{
+  "presets": {
+    "calm": { "speed": 1.5, "gusts": false, "gustStrength": 0.2, "shiftDeg": 5 },
+    "light": { "speed": 4, "gusts": true, "gustStrength": 0.25, "shiftDeg": 10 },
+    "moderate": { "speed": 7, "gusts": true, "gustStrength": 0.3, "shiftDeg": 12 },
+    "fresh": { "speed": 10.5, "gusts": true, "gustStrength": 0.3, "shiftDeg": 12 },
+    "strong": { "speed": 14, "gusts": true, "gustStrength": 0.35, "shiftDeg": 15 },
+    "storm": { "speed": 19, "gusts": true, "gustStrength": 0.4, "shiftDeg": 18 }
+  },
+  "clouds": { "calm": "clear", "light": "cirrus", "moderate": "cumulus", "fresh": "front", "strong": "overcast", "storm": "thunder" }
+}

@@ -17,6 +17,8 @@ export const GAME_PARAMS = [
 
   { name: 'wind', kind: 'num', group: 'Ветер и лодка', values: 'м/с', example: '9', desc: 'сила ветра' },
   { name: 'winddir', kind: 'num', group: 'Ветер и лодка', values: '°', example: '90', desc: 'откуда дует ветер' },
+  { name: 'drift', kind: 'num', group: 'Ветер и лодка', values: '0', example: '0',
+    desc: 'выключить смену погоды (1–2 раза за сутки новый ветер); в панели — галка «Погода меняется»' },
   { name: 'reefs', kind: 'num', group: 'Ветер и лодка', values: '0..2', example: '1', desc: 'взять рифы' },
   { name: 'assist', kind: 'num', group: 'Ветер и лодка', values: '0 | 1', example: '1',
     desc: 'ассистент («авто-матрос»): ведёт всё, кроме руля; без параметра — как выбрал игрок (по умолчанию выкл.)' },

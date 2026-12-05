@@ -5,19 +5,6 @@ import { loadState, saveState } from './collapse.js';
 import { ICONS } from './icons.js';
 import { isTouchDevice } from './touch.js';
 
-// пресеты ветра; id пишется в сохранение (weather.preset), подпись — 'weather.preset.<id>'
-const PRESETS = {
-  calm: { speed: 1.5, gusts: false, gustStrength: 0.2, shiftDeg: 5 },
-  light: { speed: 4, gusts: true, gustStrength: 0.25, shiftDeg: 10 },
-  moderate: { speed: 7, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
-  fresh: { speed: 10.5, gusts: true, gustStrength: 0.3, shiftDeg: 12 },
-  strong: { speed: 14, gusts: true, gustStrength: 0.35, shiftDeg: 15 },
-  storm: { speed: 19, gusts: true, gustStrength: 0.4, shiftDeg: 18 },
-};
-
-// облачность, которую выставляет пресет ветра (потом её можно сменить вручную)
-const PRESET_CLOUDS = { calm: 'clear', light: 'cirrus', moderate: 'cumulus', fresh: 'front', strong: 'overcast', storm: 'thunder' };
-
 // варианты выпадающего списка lil-gui: { подпись: id }
 const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + id), id]));
 
@@ -25,11 +12,14 @@ const options = (ids, prefix) => Object.fromEntries(ids.map((id) => [t(prefix + 
 // логика. Игровые подписи — ключи словаря (t), отладочные — текст как есть (name), на русском.
 // Поля пункта: obj + key — что крутит (имя из objs ниже); min/max/step — ползунок (строка — значение из dyn);
 // color — цвет; options — { подпись: значение } или имя списка из lists; action — кнопка; on — обработчик
-// из handlers; listen, disabled; note — подсказка при наведении; { folder: {…} } — вложенная папка.
+// из handlers; listen, disabled; note — подсказка при наведении; needs — только при этом объекте; { folder: {…} } — вложенная папка.
 // У папки id — ключ запоминания свёрнутости, open — раскрыта, пока свёрнутость не запомнена.
 // debug (у папки или пункта) — видно, только когда включена галка «Отладка» (panel.debug, запоминается)
-export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter = null, actions, start, resolution, perfOverlay }) {
+export function createWeatherPanel({ menu, presets, drift = null, wind, sea, waves, env, world, water, wake, bowWave, particles, wildlife, shelter = null, actions, start, resolution, perfOverlay }) {
   if (!menu?.folders) throw new Error('weather-menu.json не загружен');
+  if (!presets?.presets) throw new Error('weather-presets.json не загружен');
+  // пресеты ветра (src/data/weather-presets.json); id пишется в сохранение (weather.preset), подпись — 'weather.preset.<id>'
+  const { presets: PRESETS, clouds: PRESET_CLOUDS } = presets;
   const gui = new GUI({ title: t('weather.title'), width: 270 });
   const state = { preset: start.weather.preset, clouds: start.weather.clouds };
 
@@ -53,14 +43,15 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     bowWave: bowWave.settings, particles: particles.settings, clock: env.clock, moon: env.sky.moon, skyPath: env.sky.path, fog: env.fog,
     resolution: rs, perfOverlay: perfOverlay.state, terrain: world.terrain, settle: world.settle.group, veg: world.veg.group,
     wildlife: wildlife.settings, wildlifeStats: wildlife.stats,
-    shelter, shelterParams: shelter?.params ?? null,
+    shelter, shelterParams: shelter?.params ?? null, drift,
   };
   const lists = { presets: () => options(Object.keys(PRESETS), 'weather.preset.'), clouds: () => options(env.cloudTypes, 'clouds.') };
   const dyn = { ratioMax: Math.max(1, rs.max), densityMax: wildlife.densityMax ?? 1 };
   const buttons = { righten: actions.righten, resetBoat: actions.resetBoat, logs: () => window.diag.open(), // лог: src/diag/diag.js
     wildlifeScene: () => wildlife.show('scene'), wildlifeSchool: () => wildlife.show('school'),
     wildlifeCormorant: () => wildlife.show('cormorant'), wildlifeSeal: () => wildlife.show('seal'),
-    wildlifeSwallow: () => wildlife.show('swallow'), wildlifeReset: () => wildlife.reset() };
+    wildlifeSwallow: () => wildlife.show('swallow'), wildlifeReset: () => wildlife.reset(),
+    driftNow: () => drift?.trigger(env.clock.daySeconds) };
   const refs = {}; // контролы по 'obj.key' — для обработчиков
   const refreshAll = () => gui.controllersRecursive().forEach((c) => c.updateDisplay());
 
@@ -95,6 +86,8 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     ratio: () => { rs.auto = false; refreshAll(); },
     debug: (v) => { saveState('weather.debug', v); showDebug(); },
     shelterReset: () => shelter?.reset(),
+    // выключили смену погоды — текущая смена обрывается там, где была
+    drift: () => drift?.interrupt(null, env.clock.daySeconds),
   };
 
   const label = (s) => (s.t ? t(s.t) : s.name ?? s.key ?? s.action);
@@ -104,13 +97,14 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
     return table[name];
   };
   const build = (parent, spec) => {
-    // needs — папка только при этом объекте (рельеф и ветер есть не на всех картах)
+    // needs — папка (или пункт) только при этом объекте (рельеф и ветер есть не на всех картах)
     if (spec.needs && !objs[spec.needs]) return;
     const f = Object.assign(parent.addFolder(label(spec)), { key: spec.id, defaultOpen: !!spec.open });
     if (spec.note) f.$title.title = spec.note;
     if (spec.debug) debugOnly.push(f);
     for (const it of spec.items) {
       if (it.folder) { build(f, it.folder); continue; }
+      if (it.needs && !objs[it.needs]) continue;
       let c;
       if (it.action) c = f.add({ f: need(buttons, it.action, 'action') }, 'f');
       else {
@@ -121,7 +115,11 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
         refs[`${it.obj}.${it.key}`] = c;
       }
       c.name(label(it));
-      if (it.on) c.onChange(need(handlers, it.on, 'on'));
+      // ручная правка ветра или пресета отменяет идущую смену погоды (src/physics/weather-drift.js)
+      const on = it.on && need(handlers, it.on, 'on');
+      if (drift && (it.obj === 'wind' || it.on === 'preset')) {
+        c.onChange((v) => { on?.(v); drift.interrupt(state.preset, env.clock.daySeconds); });
+      } else if (on) c.onChange(on);
       if (it.listen) c.listen();
       if (it.disabled) c.disable();
       if (it.note) c.domElement.title = it.note;
@@ -167,5 +165,7 @@ export function createWeatherPanel({ menu, wind, sea, waves, env, world, water, 
 
   env.setCloudType(state.clouds, true);
   gui.state = state; // облачность, пресет — для сохранения (src/save.js); время — env.timeOfDay
+  // смена погоды двигает ветер и пресет: показать новые значения и баллы Бофорта
+  gui.refreshWeather = () => { refreshAll(); updateBf(); };
   return gui;
 }

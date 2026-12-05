@@ -16,9 +16,12 @@
       { "obj": "panel", "key": "debug", "t": "weather.debug", "on": "debug", "note": "показать отладочные настройки" }
     ] },
     { "id": "wind", "t": "weather.f.wind", "items": [
-      { "obj": "wind", "key": "baseSpeed", "min": 0, "max": 22, "step": 0.5, "t": "weather.speed", "on": "beaufort" },
+      { "needs": "drift", "obj": "drift", "key": "enabled", "t": "weather.drift", "on": "drift", "note": "1–2 раза за сутки ветер меняет направление и силу; поворот больше 90° — через штиль или шторм" },
+      { "needs": "drift", "debug": true, "obj": "drift", "key": "nextIn", "name": "Смена погоды через, с", "listen": true, "disabled": true },
+      { "needs": "drift", "debug": true, "action": "driftNow", "name": "Сменить погоду сейчас" },
+      { "obj": "wind", "key": "baseSpeed", "min": 0, "max": 22, "step": 0.5, "t": "weather.speed", "on": "beaufort", "listen": true },
       { "obj": "derived", "key": "beaufort", "t": "weather.beaufort", "disabled": true },
-      { "obj": "wind", "key": "baseDirDeg", "min": 0, "max": 360, "step": 1, "t": "weather.from" },
+      { "obj": "wind", "key": "baseDirDeg", "min": 0, "max": 360, "step": 1, "t": "weather.from", "listen": true },
       { "obj": "wind", "key": "gusts", "t": "weather.gusts" },
       { "obj": "wind", "key": "gustStrength", "min": 0, "max": 0.6, "step": 0.05, "t": "weather.gustStrength" },
       { "obj": "wind", "key": "shiftDeg", "min": 0, "max": 40, "step": 1, "t": "weather.shift" },
