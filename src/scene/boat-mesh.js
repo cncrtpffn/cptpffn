@@ -708,6 +708,7 @@ export function createBoatMesh() {
   const tillerHand = new THREE.Vector3(), sheetHand = new THREE.Vector3(), toBlock = new THREE.Vector3(), sheetLocal = new THREE.Vector3();
   const handTargets = [null, null];
 
-  // rudderState — для стенда и отладки: видимый угол руля и точка хвата на удлинителе
-  return { group, update, eyeWorld, bowWorld, setCrewVisible, sailor, hook, rudderState: () => ({ visRudder, gripS }) };
+  // rudderState — для стенда и отладки: видимый угол руля и точка хвата на удлинителе;
+  // parts — то, за что берётся рулевой (стенд моряка прячет остальную лодку): руль с румпелем и удлинитель
+  return { group, update, eyeWorld, bowWorld, setCrewVisible, sailor, hook, parts: { crew, rudder: rudderMount, ext }, rudderState: () => ({ visRudder, gripS }) };
 }

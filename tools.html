@@ -132,14 +132,22 @@
 
     <section class="card">
       <h3><a class="open" href="src/debug/sailor-viewer.html">Моряк</a></h3>
-      <p>Модель моряка в развёртке: спереди, 3/4, сбоку, сзади. Поворот головы и моргание задаются параметрами.</p>
-      <p class="when">Когда: правишь модель моряка, лицо, анимацию головы.</p>
+      <p>Моряк и его анимации: сам по себе на ящике или рулевым в лодке — румпель и шкот, откренка, пересадка, повороты, качка,
+        отпорный крюк (путь к точке, толчки, возврат). Объекты, с которыми он работает (лодка, руль и румпель, крюк, буй, вода), включаются галками.
+        Мышью — орбита; анимация, объекты, ракурсы и скорость — в панели.</p>
+      <p class="when">Когда: правишь модель моряка, его анимации (src/scene/sailor.js, boat-mesh.js, boat-hook.js).</p>
       <ul class="links">
-        <li><a href="src/debug/sailor-viewer.html?views=hero">?views=hero</a> <span>— «геройские» ракурсы</span></li>
+        <li><a href="src/debug/sailor-viewer.html?views=hero">?views=hero</a> <span>— неподвижный, «геройские» ракурсы</span></li>
         <li><a href="src/debug/sailor-viewer.html?yaw=40&amp;pitch=-15">?yaw=40&amp;pitch=-15</a> <span>— поворот головы</span></li>
-        <li><a href="src/debug/sailor-viewer.html?blink=1">?blink=1</a> <span>— глаза закрыты</span></li>
+        <li><a href="src/debug/sailor-viewer.html?anim=idle">?anim=idle</a> <span>— сам по себе: взгляд, моргание, дыхание</span></li>
+        <li><a href="src/debug/sailor-viewer.html?anim=tack">?anim=tack</a> <span>— оверштаг: пригибается и пересаживается</span></li>
+        <li><a href="src/debug/sailor-viewer.html?anim=walk">?anim=walk</a> <span>— проход на нос по боковой палубе и обратно</span></li>
+        <li><a href="src/debug/sailor-viewer.html?anim=push&amp;station=bow">?anim=push&amp;station=bow</a> <span>— идёт на нос, отталкивается крюком от буя</span></li>
+        <li><a href="src/debug/sailor-viewer.html?anim=push&amp;station=side&amp;boat=0">?anim=push&amp;station=side&amp;boat=0</a> <span>— крюк с комингса, лодка скрыта</span></li>
       </ul>
-      <p class="params">Параметры: <code>yaw</code>, <code>pitch</code> (°), <code>blink</code> (0..1), <code>views</code> (turn | hero), <code>t</code> (с).</p>
+      <p class="params">Параметры: <code>anim</code> (pose | idle | helm | hike | cross | tack | gybe | rock | walk | push), <code>station</code> (side | bow | stern), <code>pside</code> (±1);
+        объекты <code>boat</code>, <code>tiller</code>, <code>hook</code>, <code>buoy</code>, <code>water</code> (0/1), <code>depth</code> (м);
+        <code>t</code> (с), <code>live</code> (0/1), <code>speed</code>, <code>views</code> (turn | hero), <code>cam</code>; для pose — <code>yaw</code>, <code>pitch</code> (°), <code>blink</code>.</p>
     </section>
 
     <section class="card">
