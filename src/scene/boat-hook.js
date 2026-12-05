@@ -197,5 +197,8 @@ export function createBoatHook({ mat, station }) {
     pole.quaternion.copy(q.setFromUnitVectors(Y, poleDir));
   }
 
-  return { pole, update, placePole, state: () => ({ u, phase, key, tip: tipW.clone() }) };
+  // reset — рулевой снова на сиденье без перехода (стенд моряка перематывает анимацию назад)
+  function reset() { u = 0; phase = -1; tipInit = false; pole.visible = false; }
+
+  return { pole, update, placePole, reset, state: () => ({ u, phase, key, tip: tipW.clone() }) };
 }
