@@ -5,6 +5,7 @@ import { createWeatherDrift } from './physics/weather-drift.js';
 import { Waves } from './physics/waves.js';
 import { Boat, crewMove } from './physics/boat.js';
 import { createAssist } from './physics/assist.js';
+import { createPush } from './physics/push.js';
 import { createTrimAdvisor } from './physics/trim.js';
 import { createWater } from './scene/water.js';
 import { createPlanarReflection, markReflected } from './scene/planar-reflection.js';
@@ -152,7 +153,10 @@ const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerH
 const wind = new Wind(START.weather.wind);
 const waves = new Waves();
 const boat = new Boat(BOAT);
+// отпорный крюк (src/physics/push.js): застряли у берега или препятствия — отталкиваемся, руль и шкот двигают лодку
+const push = createPush();
 function placeBoat(b = startBoat) {
+  push.reset();
   boat.reset(b.x, b.z, b.headingDeg * DEG);
   boat.sail.setReef(b.reefs);
   boat.board = b.board;
@@ -339,15 +343,8 @@ const actions = {
   // в уроке «поставить лодку» = начать урок заново (переворот срывает урок)
   righten: () => { if (quests?.lessonActive) quests.restart(); else if (boat.capsized) boat.righten(wind.at(boat.x, boat.z).dir); },
   resetBoat: () => { placeBoat(); wake.reset(); bowWave.reset(); advisor.reset(); },
-  // снять с мели (кнопка рядом с сообщением о мели): на глубину рядом, кормой к берегу;
-  // шкот потравлен, у ассистента — «стоп»
-  rescue: () => {
-    if (boat.capsized) return;
-    if (!boat.rescue(shoreMap, obstacles)) { hud.toast(t('toast.rescueFailed'), ''); return; }
-    wake.reset(); bowWave.reset(); advisor.reset();
-    if (assistOn) { assist.reset(); assist.telegraph = assist.tgMin; }
-    hud.toast(t('toast.rescued'));
-  },
+  // отталкиваться крюком (переключатель у правого края, P): включить можно, только пока парус не тянет — иначе подсказка
+  push: () => { if (!push.toggle(boat)) hud.toast(t(push.hint || 'warn.pushEase'), 'soft'); },
 };
 // смена погоды (src/physics/weather-drift.js): 1–2 раза за сутки новый ветер; не в уроке (ветер задаёт урок), ?drift=0 — выключить
 const drift = WEATHER_PRESETS && !LESSON ? createWeatherDrift({
@@ -412,7 +409,8 @@ input.on('help', () => (helpMin ? setPaused(true) : setPaused(!paused)));
 input.on('escape', () => { if (quests?.ui.briefOpen) quests.ui.closeBrief(); else if (quests?.ui.menuOpen) quests.ui.closeMenu(); else setPaused(false); });
 input.on('righten', () => { if (quests?.ui.briefOpen) quests.ui.closeBrief(); else actions.righten(); });
 document.getElementById('btn-righten').addEventListener('click', actions.righten);
-document.getElementById('btn-rescue').addEventListener('click', actions.rescue);
+input.on('push', actions.push);
+document.getElementById('btn-push').addEventListener('click', actions.push);
 document.getElementById('btn-pause').addEventListener('click', () => input.trigger('pause'));
 document.getElementById('btn-camera').addEventListener('click', () => input.trigger('camera'));
 document.getElementById('btn-resume').addEventListener('click', () => setPaused(false));
@@ -514,7 +512,7 @@ const quests = optional('quests', t('feat.quests'), () => {
     boat.crewPos = crew; // 0 — лодка сама сядет на наветренный борт
     boat.sail.setReef(reefs);
     boat.board = board;
-    wake.reset(); bowWave.reset(); advisor.reset(); assist.reset();
+    wake.reset(); bowWave.reset(); advisor.reset(); assist.reset(); push.reset();
     followCam.update(100, boat, boatMesh);
   };
   const ui = createQuestUi({
@@ -831,20 +829,29 @@ function step(now) {
     const assisted = assistOn || debugAuto;
     if (auto('sheet')) {
       const ax = Math.abs(controls.sheet) > 0.3 ? Math.sign(controls.sheet) : 0;
-      if (ax && ax !== telegraphAxis) assist.request(ax, boat);
+      // с крюком ↑↓ двигают лодку, телеграф не трогают (фронт всё равно запоминаем — удержание после выхода не сработает)
+      if (ax && ax !== telegraphAxis && !push.on) assist.request(ax, boat);
       telegraphAxis = ax;
     }
     let n = 0;
     while (acc >= STEP && n < 12) {
       wind.update(STEP);
       waves.update(STEP);
-      boat.step(STEP, assisted ? assist.controls(STEP, boat, wind, controls) : controls, wind, waves, shoreMap, obstacles);
+      let c = assisted ? assist.controls(STEP, boat, wind, controls, push) : controls;
+      if (push.on) c = push.controls(controls, c);
+      boat.step(STEP, c, wind, waves, shoreMap, obstacles);
+      push.update(STEP, boat, shoreMap, obstacles, auto('sheet'));
       acc -= STEP; n++;
       simTime += STEP;
     }
     if (n === 12) acc = 0;
     saveTimer += dt;
     if (saveTimer > 5) { saveTimer = 0; saveNow(); }
+    // крюк выключился сам: сошли на глубину или заработал парус
+    if (push.ended) {
+      if (push.ended !== 'capsize') hud.toast(t(push.ended === 'free' ? 'toast.pushFree' : 'toast.pushSail'));
+      push.ended = '';
+    }
     // касание буя или мостка — тост (слабые касания на малом ходу — без него)
     const k = boat.contact;
     if (k.count !== contactSeen) {
@@ -878,8 +885,8 @@ function step(now) {
     quests.ui.update(quests.runner, qTarget);
   });
   if (boatCompass) tick('compass', () => boatCompass.update(boat, qTarget, waves, camera));
-  tick('hud', () => hud.update({ boat, wind, cameraMode: followCam.mode, assist: assistOn ? assist : null, advice, target: qTarget, highlight: qHighlight }));
-  if (touchUi) tick('touchind', () => touchUi.update(boat, assistOn ? assist : null, advice, qHighlight));
+  tick('hud', () => hud.update({ boat, wind, cameraMode: followCam.mode, assist: assistOn ? assist : null, advice, target: qTarget, highlight: qHighlight, push }));
+  if (touchUi) tick('touchind', () => touchUi.update(boat, assistOn ? assist : null, advice, qHighlight, push));
   const R = water.reflection;
   if (R.objects) tick('planar', () => {
     planar.state.scale = R.resolution;
@@ -909,4 +916,4 @@ diag.started();
 requestAnimationFrame(frame);
 
 // отладка из консоли
-window.__sim = { shelter, drift, panel, wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };
+window.__sim = { push, shelter, drift, panel, wildlife, world, planar, perf, resolution, renderer, boatMesh, boat, wind, waves, sea, env, followCam, scene, wake, bowWave, bowl, particles, assist, setAssistChannels, obstacles, quests, bowSpray, shoreSpray, crestSpray, input, water, shoreMap };

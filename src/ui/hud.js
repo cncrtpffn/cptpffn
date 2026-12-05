@@ -55,7 +55,7 @@ export class Hud {
       rudder: $('bar-rudder'), sheet: $('bar-sheet'), board: $('bar-board'), crew: $('crew-marker'),
       lblSheet: $('lbl-sheet'), lblBoard: $('lbl-board'), reefs: [$('reef-0'), $('reef-1'), $('reef-2'), $('reef-3')],
       telegraph: [$('tg-0'), $('tg-1'), $('tg-2')], pos: $('hud-pos'), posTack: $('hud-pos-tack'), posDeg: $('hud-pos-deg'),
-      status: $('sail-status'), statusBox: $('sail-status').parentElement, warnings: $('warn-list'), rescue: $('btn-rescue'),
+      status: $('sail-status'), statusBox: $('sail-status').parentElement, warnings: $('warn-list'), push: $('btn-push'),
       optSheet: $('opt-sheet'), optBoard: $('opt-board'), optCrew: $('opt-crew'),
       ctlSheet: $('ctl-sheet'), ctlCrew: $('ctl-crew'), ctlReef: $('ctl-reef'),
       ctlRudder: $('ctl-rudder'), ctlBoard: $('ctl-board'), ctlTelegraph: $('ctl-telegraph'),
@@ -72,7 +72,6 @@ export class Hud {
     // короткие и частые, без задержки надпись мерцает
     this._agroundUntil = 0;
     this._agroundMsg = '';
-    this._agroundHull = false; // сел корпусом — показать кнопку «Вывести на глубину»
     this._toast = null; // [текст, класс, до какого времени] — разовое сообщение в ленте предупреждений
     this._fitToasts = fitToasts($('warnings'));
   }
@@ -157,8 +156,8 @@ export class Hud {
   }
 
   // assist — ассистент, когда включён (иначе null); advice — советчик src/physics/trim.js (отметки и подсказки);
-  // target — цель обучающего квеста (src/tutorial/runner.js) или null
-  update({ boat, wind, cameraMode, assist, advice, target = null, highlight = null }) {
+  // target — цель обучающего квеста (src/tutorial/runner.js) или null; push — отпорный крюк (src/physics/push.js) или null
+  update({ boat, wind, cameraMode, assist, advice, target = null, highlight = null, push = null }) {
     const e = this.el;
     const aw = boat.aw;
     const headingDeg = boat.psi / DEG;
@@ -207,6 +206,8 @@ export class Hud {
       if (assist.hint) st = [assist.hint, 'luff'];
       else if (tg < 2 && (sail.status === 'luff' || sail.status === 'ok')) st = ASSIST_STATUS[tg];
     }
+    // с крюком статус — как им управлять (на таче без клавиш)
+    if (push?.on) st = [document.body.classList.contains('touch') ? 'push.statusTouch' : 'push.status', 'ok'];
     set(e.status, 'textContent', t(st[0]));
     set(e.statusBox, 'className', 'ctl status ' + st[1]);
 
@@ -216,12 +217,16 @@ export class Hud {
     if (boat.aground) {
       this._agroundUntil = now + 3000;
       this._agroundMsg = boat.boardAground ? 'warn.boardAground' : 'warn.aground';
-      this._agroundHull = !boat.boardAground;
     }
-    const agr = now < this._agroundUntil;
-    if (agr) w.push([t(this._agroundMsg), '']);
-    // только шверт — поднять его может и сам игрок
-    e.rescue.classList.toggle('hidden', !agr || !this._agroundHull || boat.capsized);
+    // с крюком «Мель!» не нужна — уже отталкиваемся; про шверт — нужна
+    if (now < this._agroundUntil && !(push?.on && this._agroundMsg === 'warn.aground')) w.push([t(this._agroundMsg), '']);
+    // застряли, а парус тянет — как оттолкнуться; переключатель крюка виден, пока застряли
+    if (push?.hint) w.push([t(push.hint), 'soft']);
+    if (push && changed(e.push, 'state', `${push.available}${push.on}${push.sailIdle}`)) {
+      e.push.classList.toggle('hidden', !push.available);
+      e.push.classList.toggle('idle', !push.on && !push.sailIdle);
+      e.push.setAttribute('aria-pressed', String(push.on));
+    }
     if (this._toast && now < this._toast[2]) w.push(this._toast);
     if (boat.gybeFlash > 0) w.push([t('warn.gybe'), '']);
     if (!boat.capsized && Math.abs(heel) > 45) w.push([t('warn.heelCritical'), '']);

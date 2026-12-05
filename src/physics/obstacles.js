@@ -15,6 +15,14 @@ const ANCHOR_MAX = 1.5;    // м: дальше якорь не пускает
 const REACH = 4;           // м: дальше от ЦТ лодки корпус не достаёт (3 + запас)
 const CONTACT_GAP = 0.5;   // с: новое касание того же объекта — не раньше
 
+// расстояние от точки до края препятствия (круг или прямоугольник), м; внутри — меньше нуля
+export function obstacleGap(o, x, z) {
+  if (o.type === 'circle') return Math.hypot(x - o.x, z - o.z) - o.r;
+  const dx = x - o.x, dz = z - o.z;
+  const la = Math.abs(dx * o.ax + dz * o.az) - o.hl, lb = Math.abs(dx * o.az - dz * o.ax) - o.hw;
+  return Math.hypot(Math.max(0, la), Math.max(0, lb)) + Math.min(0, Math.max(la, lb));
+}
+
 export function createObstacles(cell = 32) {
   const grid = new Map(), list = [];
   const key = (i, j) => i * 73856093 ^ j * 19349663;

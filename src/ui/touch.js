@@ -3,6 +3,7 @@
 // (как удержание клавиши, только плавно). Шкот (с ассистентом — ход) — ползунок положения, как громкость:
 // ручка стоит там, где снасть, тап или протяжка задаёт цель, шкот едет к ней со своей скоростью.
 // Под ручкой — индикатор текущего положения (как бары органов управления на десктопе).
+// С отпорным крюком (src/physics/push.js) вместо шкота — джойстик «крюк» (вперёд-назад), руль поворачивает лодку на месте.
 
 import { ICONS } from './icons.js';
 import { t } from '../i18n/index.js';
@@ -46,7 +47,8 @@ function slider(root, vertical, onAxis) {
     if (e.pointerId !== id) return;
     const r = range();
     const d = Math.max(-r, Math.min(r, vertical ? e.clientY - y0 : e.clientX - x0));
-    knob.style.transform = vertical ? `translateY(${d}px)` : `translateX(${d}px)`;
+    // вертикальная ручка стоит по центру через translate(-50%, -50%) (style.css)
+    knob.style.transform = vertical ? `translate(-50%, calc(-50% + ${d}px))` : `translateX(${d}px)`;
     // вверх по экрану = выбрать шкот (+1)
     onAxis(shape(vertical ? -d / r : d / r));
   });
@@ -117,6 +119,7 @@ export function createTouchControls(input) {
     </div>
     <div class="t-right">
       <div class="t-slider v" id="t-sheet"><div class="t-track"><div class="t-ind"><div class="t-fill"></div></div><div class="t-optrail"><div class="t-opt"></div></div><div class="t-knob"></div></div><span class="t-label">${t('touch.sheet')}</span><span class="t-hint a">${t('touch.trim')}</span><span class="t-hint b">${t('touch.ease')}</span></div>
+      <div class="t-slider v" id="t-push"><div class="t-track"><div class="t-knob"></div></div><span class="t-label">${t('touch.push')}</span><span class="t-hint a">${t('touch.pushFwd')}</span><span class="t-hint b">${t('touch.pushBack')}</span></div>
     </div>`;
   document.body.appendChild(ui);
   ui.querySelectorAll('.t-btns button').forEach((b) => b.classList.add('ui-btn'));
@@ -137,6 +140,9 @@ export function createTouchControls(input) {
   // цель ползунка шкота, доля 0…1 (null — нет): шкот едет к ней в update, ход — к ближайшей ступени
   let target = null;
   const sheetSlider = level(ui.querySelector('#t-sheet'), (v) => { target = v; });
+  // крюк: пока режим выключен, слайдер заблокирован (и скрыт) — отпущенная ручка обнуляет ось
+  const pushSlider = slider(ui.querySelector('#t-push'), true, (v) => { input.touch.sheet = v; });
+  pushSlider.lock(true);
 
   ui.querySelectorAll('[data-board]').forEach((b) => hold(b, () => { input.touch.board = +b.dataset.board; }, () => { input.touch.board = 0; }));
   ui.querySelectorAll('[data-reef]').forEach((b) => b.addEventListener('click', () => input.trigger('reef', +b.dataset.reef)));
@@ -149,13 +155,25 @@ export function createTouchControls(input) {
   const boardSec = ui.querySelector('#t-sec-board'), rudderEl = ui.querySelector('#t-rudder');
   const sheetEl = ui.querySelector('#t-sheet'), reefSec = ui.querySelector('#t-sec-reef'), crewSec = ui.querySelector('#t-sec-crew');
   const optStyle = ui.querySelector('#t-sheet .t-opt').style, sheetKnob = ui.querySelector('#t-sheet .t-knob').style;
-  let lastRud = NaN, lastSheet = NaN, lastAssist = false, lastOpt = NaN, lastKnob = NaN;
+  let lastRud = NaN, lastSheet = NaN, lastAssist = false, lastOpt = NaN, lastKnob = NaN, lastPush = false;
+  const rudLabel = ui.querySelector('#t-rudder .t-label'), rudA = ui.querySelector('#t-rudder .t-hint.a'), rudB = ui.querySelector('#t-rudder .t-hint.b');
   // assist — ассистент, когда включён: если шкот на нём, слайдер шкота задаёт ход (телеграф), индикатор — его ступень.
   // На полном курсе ход не сбавить — индикатор красный; слайдер заблокирован, только если и прибавить некуда
   // (или ход зафиксирован уроком): лишнее «вниз» ассистент отклонит сам, с подсказкой
   // advice — советчик src/physics/trim.js: риска оптимума шкота и мигание того, что пора тронуть (каналы игрока)
   // highlight — контрол, который подсвечивает шаг урока: 'sheet' | 'telegraph' | 'crew' | 'reef' | 'board' | 'rudder'
-  const update = (boat, assist, advice, highlight = null) => {
+  // push — отпорный крюк (src/physics/push.js) или null: пока включён, шкот заменяет джойстик «крюк»
+  const update = (boat, assist, advice, highlight = null, push = null) => {
+    const pushing = !!push?.on;
+    if (pushing !== lastPush) {
+      lastPush = pushing;
+      ui.classList.toggle('pushing', pushing);
+      pushSlider.lock(!pushing);
+      rudLabel.textContent = t(pushing ? 'touch.turn' : 'touch.rudder');
+      rudA.textContent = t(pushing ? 'touch.ccw' : 'touch.left');
+      rudB.textContent = t(pushing ? 'touch.cw' : 'touch.right');
+      target = null; // шкот замер там, где был
+    }
     const tg = !!assist?.channels.sheet;
     if (tg !== lastAssist) {
       lastAssist = tg;
@@ -196,7 +214,7 @@ export function createTouchControls(input) {
         }
       }
     }
-    input.touch.sheet = axis;
+    if (!pushing) input.touch.sheet = axis; // с крюком ось пишет джойстик
     if (knob !== lastKnob) { lastKnob = knob; sheetKnob.top = `calc(22px + ${100 - knob} * (100% - 44px) / 100)`; }
     if (advice) {
       const c = boat.cfg;

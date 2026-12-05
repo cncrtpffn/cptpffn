@@ -19,6 +19,8 @@ export const ICONS = {
   quests: svg('<path d="M6 22V3"/><path d="M6 4h11l-2.5 4L17 12H6" fill="currentColor" fill-opacity="0.35"/><path d="M3 22h6"/>'),
   // компас вокруг лодки: кольцо со стрелкой
   compass: svg('<circle cx="12" cy="12" r="9"/><path d="M12 4.5 15 12h-6z" fill="currentColor"/><path d="M9 12h6l-3 7.5z" fill="currentColor" fill-opacity="0.35"/>'),
+  // отпорный крюк: шест с крюком упирается в дно под водой
+  push: svg('<path d="M4 22 18.5 3.5"/><path d="M17 5.4q3.6-.2 3.4 3.1-.2 2-2.2 2"/><path d="M2 15q2.5-1.6 5 0t5 0 5 0 5 0" stroke-width="1.5"/>'),
   crew: svg('<circle cx="12" cy="4.5" r="2.5" fill="currentColor"/><path d="M12 8v7M6 10.5l6-1.5 6 1.5M12 15l-4 6.5M12 15l4 6.5"/>'),
 };
 

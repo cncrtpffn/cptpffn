@@ -21,7 +21,7 @@ const FILES = [
   'src/ui/hud.js', 'src/ui/quest-ui.js', 'src/ui/touch.js', 'src/ui/compass-menu.js', 'src/ui/collapse.js',
   'src/ui/fullscreen.js', 'src/ui/loading.js', 'src/ui/weather-panel.js', 'src/ui/icons.js', 'src/ui/i18n-dom.js',
   'src/scene/boat-compass.js', 'src/scene/quest-marker.js', 'src/scene/clouds.js',
-  'src/physics/assist.js', 'src/physics/trim.js', 'src/tutorial/runner.js', 'src/tutorial/progress.js',
+  'src/physics/assist.js', 'src/physics/push.js', 'src/physics/trim.js', 'src/tutorial/runner.js', 'src/tutorial/progress.js',
   'src/diag/features.js', 'src/i18n/index.js',
 ];
 // где кириллица в литералах законна: отладочные папки панели погоды, старые имена в сохранениях

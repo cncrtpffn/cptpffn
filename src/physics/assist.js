@@ -48,8 +48,9 @@ export function createAssist(cfg = BOAT) {
       a.telegraph = t;
     },
 
-    // оси органов управления на шаг физики; base — ввод игрока (руль и каналы, отданные игроку)
-    controls(dt, boat, wind, base) {
+    // оси органов управления на шаг физики; base — ввод игрока (руль и каналы, отданные игроку);
+    // push — отпорный крюк (src/physics/push.js), необязательно
+    controls(dt, boat, wind, base, push = null) {
       out.rudder = base.rudder || 0;
       out.rudderAngle = base.rudderAngle;
       const ch = a.channels;
@@ -84,11 +85,17 @@ export function createAssist(cfg = BOAT) {
         out.board = Math.max(-1, Math.min(1, (boardGoal - boat.board) / 0.05));
       } else out.board = base.board || 0;
 
-      // рифы: по ветру, сглаженному за ~8 с, с гистерезисом и задержкой. Парус не спускаем
+      // рифы: по ветру, сглаженному за ~8 с, с гистерезисом и задержкой. Парус не спускаем —
+      // кроме одного случая: лодка застряла, дан «стоп», а парус всё равно тянет (ветер сзади) — спустить,
+      // чтобы можно было оттолкнуться крюком. Пока «стоп» и лодка у берега, спущенный не поднимаем
       // местный ветер у лодки (рельеф), не boat.aw.tws: тот стартует с нуля
       const ws = wind.at ? wind.at(boat.x, boat.z).speed : wind.speed;
       tws = tws < 0 ? ws : tws + (ws - tws) * Math.min(1, dt / 8);
-      if (ch.reef) {
+      const atShore = push && (push.contact || push.on);
+      if (ch.reef && atShore && a.telegraph === 0 && (sail.reefTarget > 2 || sail.status !== 'luff')) {
+        if (sail.reefTarget < 3) sail.reef(3 - sail.reefTarget);
+        reefTimer = 0;
+      } else if (ch.reef) {
         const cur = Math.min(2, sail.reefTarget);
         let want = cur;
         if (cur < 2 && tws > REEF_AT[cur][0]) want = cur + 1;

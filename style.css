@@ -116,13 +116,6 @@ kbd[data-key]:active { background: var(--bar); transform: translateY(1px); }
 body:not(.touch) #warnings { width: max-content; z-index: 1; }
 body:not(.touch) #warn-list { max-width: 100%; }
 body:not(.touch) #warnings .w { max-width: 100%; text-align: center; border-radius: 18px; }
-#btn-rescue {
-  font: 800 14px 'Nunito', system-ui, sans-serif; color: rgb(233, 85, 59); background: #fff; border: 2px solid rgb(233, 85, 59);
-  padding: 6px 16px; min-height: 36px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,0.15); cursor: pointer;
-  pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-}
-#btn-rescue:active { background: rgb(233, 85, 59); color: #fff; }
-#btn-rescue.hidden { display: none; }
 /* свёрнутая справка паузы: плашка на месте предупреждений (симуляция стоит, они не нужны) */
 #paused-chip { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; }
 #paused-chip.hidden, #hud.paused-min #warnings { display: none; }
@@ -298,6 +291,10 @@ body.touch #warnings, body.touch #paused-chip { top: calc(max(8px, env(safe-area
 .ui-btn.soft { background: var(--card); backdrop-filter: blur(6px); }
 /* авто-матрос: включённый переключатель; при нём ручные шкот, шверт, экипаж и рифы скрыты, шкот заменяет телеграф */
 #btn-assist { display: flex; align-items: center; justify-content: center; }
+/* отпорный крюк: виден, пока застряли; парус тянет — бледный (нажатие покажет подсказку) */
+#btn-push { display: flex; align-items: center; justify-content: center; }
+#btn-push.hidden { display: none; }
+#btn-push.idle { opacity: 0.55; }
 /* переключатели (кнопки с aria-pressed): включённый — синий фон, белая иконка; класс blink — ещё и мигает фоном */
 .ui-btn[aria-pressed="true"] { background: var(--true); color: #fff; }
 .ui-btn.blink[aria-pressed="true"] { animation: assist-pulse 2.4s ease-in-out infinite; }
@@ -354,6 +351,9 @@ body.auto-sheet .t-optrail { display: none; }
 .t-knob { position: relative; width: 35px; height: 35px; border-radius: 50%; background: #fff; border: 2px solid var(--bar-fill); box-shadow: 0 3px 10px rgba(40, 30, 10, 0.18); }
 .t-slider.active .t-knob { background: var(--bar-fill); }
 .t-slider.h:not(.active) .t-knob { transition: transform 0.15s ease-out; }
+/* джойстик крюка вместо шкота, пока включён режим (src/ui/touch.js) */
+#t-push:not(.active) .t-knob { transition: transform 0.15s ease-out; }
+#touch-ui:not(.pushing) #t-push, #touch-ui.pushing #t-sheet { display: none; }
 /* шкот — ползунок положения: ручка по центру трека на высоте снасти (top пишет touch.js, отступы как у индикатора) */
 .t-slider.v .t-knob { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .t-label { position: absolute; font-size: 11px; font-weight: 800; color: var(--ink-soft); pointer-events: none; }

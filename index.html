@@ -93,7 +93,7 @@
       <div class="ctl status"><span id="sail-status"></span></div>
     </div>
 
-    <div id="warnings"><div id="warn-list"></div><button id="btn-rescue" class="hidden" data-i18n="hud.rescue"></button></div>
+    <div id="warnings"><div id="warn-list"></div></div>
     <div id="paused-chip" class="hidden">
       <button id="btn-help-expand" data-i18n-title="pause.expandTitle">❚❚ <span data-i18n="pause.badge"></span></button>
       <button id="btn-resume-chip" data-i18n-title="pause.resumeTitle" data-i18n-aria-label="pause.resume">▶</button>
@@ -106,6 +106,8 @@
       <button id="btn-assist" class="ui-btn soft blink" data-icon="assist" data-i18n-title="side.assistTitle" data-i18n-aria-label="side.assist" aria-pressed="false"></button>
       <button id="btn-quests" class="ui-btn soft" data-icon="quests" data-i18n-title="side.questsTitle" data-i18n-aria-label="side.quests"></button>
       <button id="btn-compass" class="ui-btn soft" data-icon="compass" data-i18n-title="side.compassTitle" data-i18n-aria-label="side.compass" aria-pressed="true"></button>
+      <!-- отпорный крюк (src/physics/push.js): виден, пока лодка застряла у берега или препятствия -->
+      <button id="btn-push" class="ui-btn soft hidden" data-icon="push" data-i18n-title="side.pushTitle" data-i18n-aria-label="side.push" aria-pressed="false"></button>
     </div>
     <!-- карточка обучающего квеста (src/ui/quest-ui.js) -->
     <div id="quest-countdown" class="hidden" aria-live="assertive"></div>
@@ -141,6 +143,7 @@
             <tr><td><kbd>T</kbd></td><td data-i18n-html="help.kb.assist"></td></tr>
             <tr><td><kbd>V</kbd></td><td data-i18n-html="help.kb.camera"></td></tr>
             <tr><td><kbd>K</kbd></td><td data-i18n-html="help.kb.compass"></td></tr>
+            <tr><td><kbd>P</kbd></td><td data-i18n-html="help.kb.push"></td></tr>
             <tr><td><span data-i18n="help.kb.mouse.what"></span></td><td data-i18n-html="help.kb.mouse"></td></tr>
             <tr><td><kbd>Enter</kbd></td><td data-i18n-html="help.kb.righten"></td></tr>
             <tr><td><kbd>Space</kbd></td><td data-i18n-html="help.kb.pause"></td></tr>
@@ -154,6 +157,7 @@
             <tr><td><i class="ico" data-icon="crew"></i> <span data-i18n="help.tc.crew.what"></span></td><td data-i18n-html="help.tc.crew"></td></tr>
             <tr><td>🎥 ❚❚</td><td data-i18n-html="help.tc.buttons"></td></tr>
             <tr><td><i class="ico" data-icon="assist"></i> <span data-i18n="help.tc.assist.what"></span></td><td data-i18n-html="help.tc.assist"></td></tr>
+            <tr><td><i class="ico" data-icon="push"></i> <span data-i18n="help.tc.push.what"></span></td><td data-i18n-html="help.tc.push"></td></tr>
             <tr><td><span data-i18n="help.tc.gestures.what"></span></td><td data-i18n-html="help.tc.gestures"></td></tr>
           </table>
         </div>
