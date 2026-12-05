@@ -89,4 +89,35 @@ for (const dirDeg of [90, 0, 270]) {
   out(`мостки: z до ${z0.toFixed(2)}, застряла ${push.stuck}, крюк ${ok ? 'да' : 'нет'}, назад ${t.toFixed(1)} с, z после ${boat.z.toFixed(2)}, выход ${push.ended}`);
   check(ok && push.ended === 'free', 'мостки: не оттолкнулись');
 }
+// откуда отталкиваться: мель → комингс своего борта; нос в буй на глубине → нос; корма в мостки → корма; борт к мосткам → борт
+{
+  const stationOf = (setup) => {
+    const obs = createObstacles();
+    const wind = new Wind({ speed: 4, dirDeg: 0, gusts: false }), waves = new Waves(), boat = new Boat(), push = createPush();
+    const sh = setup(obs, boat);
+    boat.sail.setReef(3);
+    for (let i = 0; i < 2 / dt; i++) { boat.step(dt, { rudder: 0, sheet: 0, board: 0 }, wind, waves, sh, obs); push.update(dt, boat, sh, obs); }
+    const ok = push.toggle(boat);
+    // пока идёт — лодка не слушается: 1 с «вперёд»
+    const x0 = boat.x, z0 = boat.z;
+    let movedEarly = 0, t = 0;
+    while (push.on && !push.ready && t < 10) {
+      boat.step(dt, push.controls({ rudder: 0, sheet: 1 }, {}), wind, waves, sh, obs); push.update(dt, boat, sh, obs); t += dt;
+      if (Math.abs(push.input.move) > 0) movedEarly++;
+    }
+    return { ok, station: push.station, side: push.side, target: push.target?.id ?? null, walkT: t, movedEarly, drift: Math.hypot(boat.x - x0, boat.z - z0) };
+  };
+  const cases = [
+    ['мель, рулевой на левом борту', (obs, boat) => { boat.reset(3, 0, 270 * DEG); boat.crewPos = -1; return shore; }, 'side', -1, null],
+    ['нос в буй на глубине', (obs, boat) => { obs.addCircle({ id: 'b', x: 0, z: -3.3, r: 0.5 }); boat.reset(0, 0, 0); return deep; }, 'bow', null, 'b'],
+    ['корма в мостки', (obs, boat) => { obs.addBox({ id: 'p', x: 0, z: 6, rot: 0, len: 6, w: 2 }); boat.reset(0, 0.1, 0); return deep; }, 'stern', null, 'p'],
+    ['правый борт к мосткам', (obs, boat) => { obs.addBox({ id: 'p', x: 2.6, z: 0, rot: 0, len: 6, w: 2 }); boat.reset(0, 0, 0); return deep; }, 'side', 1, 'p'],
+  ];
+  for (const [name, setup, st, side, tg] of cases) {
+    const r = stationOf(setup);
+    out(`точка: ${name.padEnd(30)} крюк ${r.ok ? 'да ' : 'нет'} ${r.station}${r.station === 'side' ? (r.side > 0 ? ' правый' : ' левый') : ''}, опора ${r.target ?? 'дно'}, путь ${r.walkT.toFixed(2)} с, ось до прихода ${r.movedEarly}`);
+    check(r.ok && r.station === st && (side === null || r.side === side) && r.target === tg, `${name}: точка ${r.station}/${r.side}/${r.target}`);
+    check(r.movedEarly === 0, `${name}: оси действуют до прихода`);
+  }
+}
 out(fails ? `ОШИБОК: ${fails}` : 'всё в порядке');

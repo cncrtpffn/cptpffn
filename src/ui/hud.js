@@ -41,6 +41,8 @@ const deg = (rad) => (Math.round(rad / DEG * 2) / 2).toFixed(1); // до 0.5°, 
 
 // статус паруса при ассистенте: полощет он нарочно — так сброшен ход
 const ASSIST_STATUS = [['assist.stop', 'down'], ['assist.half', 'ok']];
+// крюк: пока рулевой идёт к точке (push.station)
+const PUSH_WALK = { bow: 'push.walk.bow', stern: 'push.walk.stern', side: 'push.walk.side' };
 const CAMERA_MODES = ['orbit', 'chase', 'top', 'deck']; // подписи — 'camera.<режим>'
 
 export class Hud {
@@ -206,8 +208,8 @@ export class Hud {
       if (assist.hint) st = [assist.hint, 'luff'];
       else if (tg < 2 && (sail.status === 'luff' || sail.status === 'ok')) st = ASSIST_STATUS[tg];
     }
-    // с крюком статус — как им управлять (на таче без клавиш)
-    if (push?.on) st = [document.body.classList.contains('touch') ? 'push.statusTouch' : 'push.status', 'ok'];
+    // с крюком статус — куда идёт рулевой, потом как управлять (на таче без клавиш)
+    if (push?.on) st = [!push.ready ? PUSH_WALK[push.station] : document.body.classList.contains('touch') ? 'push.statusTouch' : 'push.status', 'ok'];
     set(e.status, 'textContent', t(st[0]));
     set(e.statusBox, 'className', 'ctl status ' + st[1]);
 

@@ -23,6 +23,19 @@ export function obstacleGap(o, x, z) {
   return Math.hypot(Math.max(0, la), Math.max(0, lb)) + Math.min(0, Math.max(la, lb));
 }
 
+// ближайшая к (x, z) точка края препятствия → out { x, z } (изнутри прямоугольника — сама точка)
+export function obstaclePoint(o, x, z, out = { x: 0, z: 0 }) {
+  if (o.type === 'circle') {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz) || 1;
+    out.x = o.x + dx / d * o.r; out.z = o.z + dz / d * o.r;
+    return out;
+  }
+  const dx = x - o.x, dz = z - o.z;
+  const la = Math.max(-o.hl, Math.min(o.hl, dx * o.ax + dz * o.az)), lb = Math.max(-o.hw, Math.min(o.hw, dx * o.az - dz * o.ax));
+  out.x = o.x + o.ax * la + o.az * lb; out.z = o.z + o.az * la - o.ax * lb;
+  return out;
+}
+
 export function createObstacles(cell = 32) {
   const grid = new Map(), list = [];
   const key = (i, j) => i * 73856093 ^ j * 19349663;

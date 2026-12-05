@@ -4,6 +4,7 @@ import { DEG } from '../config.js';
 import { createRig } from './boat-rigging.js';
 import { createFittings } from './boat-fittings.js';
 import { createSailor } from './sailor.js';
+import { createBoatHook } from './boat-hook.js';
 import { mergeStatic } from './merge-static.js';
 
 // Локальная СК модели: нос = -Z, правый борт = +X, вверх = +Y. Начало — на ватерлинии под ЦТ.
@@ -400,6 +401,33 @@ function seatPose(side, hike) {
   return { pos, rotY: -side * Math.PI / 2, lean: hike ? -SEAT_LEAN : 0 };
 }
 
+// Точки работы отпорным крюком (src/scene/boat-hook.js, push.station): поза рулевого и путь от сиденья.
+// Комингс — у сиденья, лицом к воде; нос — бак впереди рубки, по боковой палубе вдоль рубки; корма — кормовой
+// комингс кокпита, лицом назад. out — наружу от точки (СК модели)
+const HOOK_BOW_X = 2.2, HOOK_STERN_X = -2.7;
+const hookStations = new Map();
+function hookStation(name, side) {
+  const k = `${name}:${side}`;
+  if (hookStations.has(k)) return hookStations.get(k);
+  const seatY = CK.floorY + CK.seatH;
+  const sideDeck = (x) => { const st = lerpSt(x), z = st.b - 0.14; return pt(x, deckY(st, z) + 0.02, side * z); };
+  let r;
+  if (name === 'bow') {
+    // сбоку от мачты (она на x = 2.4), лицом вперёд и чуть наружу
+    const bz = side * 0.36, ba = side * 0.35;
+    r = { pos: pt(HOOK_BOW_X, deckY(lerpSt(HOOK_BOW_X), bz), bz), rotY: Math.PI - ba, lean: 0.15, out: new THREE.Vector3(Math.sin(ba), 0, -Math.cos(ba)), travel: true,
+      path: [pt(CK.xc - 0.3, seatY, side * (outlineW(CK.xc - 0.3) - 0.25)), sideDeck(CK.xc), sideDeck(CK.x1 - 0.2)] };
+  } else if (name === 'stern') {
+    r = { pos: pt(HOOK_STERN_X, deckY(lerpSt(CK.x0 - 0.1), 0) + CK.coaming - 0.03, 0), rotY: 0, lean: 0.15, out: new THREE.Vector3(0, 0, 1), travel: true,
+      path: [pt(CK.x0 + 0.5, seatY, side * 0.3)] };
+  } else {
+    const e = edge(SEAT_X, side);
+    r = { pos: pt(SEAT_X, e.top - 0.03, side * (outlineW(SEAT_X) - 0.04)), rotY: side * Math.PI / 2, lean: 0.2, out: new THREE.Vector3(side, 0, 0), travel: false, path: [] };
+  }
+  hookStations.set(k, r);
+  return r;
+}
+
 // Точки посадки птиц на лодке (живность, docs/changes/wildlife): [x, y, z] в СК модели (group), вперёд −Z.
 // Гика нет — он ходит со шкотом и на повороте
 export const BOAT_PERCHES = [
@@ -502,6 +530,9 @@ export function createBoatMesh() {
   group.add(crew);
   const sailor = createSailor();
   crew.add(sailor.group);
+  // отпорный крюк (режим «Отталкивать»): шест в СК лодки, поза рулевого на точке и путь к ней
+  const hook = createBoatHook({ mat: { wood: MAT.spar, metal: MAT.metal }, station: hookStation });
+  group.add(hook.pole);
 
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const eye = new THREE.Vector3();
@@ -516,7 +547,8 @@ export function createBoatMesh() {
     return group.localToWorld(target);
   }
 
-  function update(boat, time) {
+  // ctx (необязательно): push — режим «Отталкивать» (src/physics/push.js), depthAt(x, z) — глубина под точкой, м
+  function update(boat, time, ctx = {}) {
     group.position.set(boat.x, boat.y, boat.z);
     euler.set(boat.theta, -boat.psi, -boat.phi);
     group.rotation.copy(euler);
@@ -560,6 +592,9 @@ export function createBoatMesh() {
       crew.position.copy(sp.pos);
       crew.rotation.set(sp.lean, sp.rotY, 0, 'YXZ');
     }
+    // крюк: путь к точке и обратно, поза на точке; румпель и шкот рулевой отпускает
+    const hk = hook.update(dt, ctx.push || null, crew, { rotY: crew.rotation.y, lean: crew.rotation.x }, group, boat, ctx.depthAt);
+    const helm = crew.visible && !hk.active;
     group.updateMatrixWorld(true);
 
     // манёвр: событие из физики (boat.maneuver), на стенде — гик перешёл на другой борт.
@@ -592,7 +627,7 @@ export function createBoatMesh() {
     // При перекладке рука сначала быстро (~0.1 с) скользит к удобной точке для нового угла руля, и только
     // потом за ней идёт видимый руль (visRudder). Физика берёт boat.rudder напрямую — управляемость не страдает.
     // Коллизии удлинителя не учитываются. Без рулевого (вид с палубы) удлинитель лежит на румпеле.
-    if (crew.visible) {
+    if (helm) {
       const sx = aft ? 1 : -1;
       const sTarget = extFrame(boat.rudder, sx);           // удобная точка хвата при целевом угле руля
       if (gripS === null || dt <= 0) gripS = sTarget;
@@ -627,16 +662,20 @@ export function createBoatMesh() {
     group.localToWorld(toBlock).sub(sheetHand).normalize();
     sheetHand.addScaledVector(toBlock, THREE.MathUtils.clamp(sheetRate * 0.5, -0.1, 0.12));
     handTargets[aft] = tillerHand; handTargets[fwd] = sheetHand;
+    if (hk.active) { handTargets[0] = hk.working ? hk.hands[0] : null; handTargets[1] = hk.working ? hk.hands[1] : null; }
     lookCourse.set(0, 1.2, -30);
     lookSail.copy(rig.sailLook);
     lookPennant.copy(rig.pennantLook);
     group.localToWorld(lookCourse); group.localToWorld(lookSail); group.localToWorld(lookPennant);
     refUp.set(0, 1, 0).applyQuaternion(group.quaternion);
-    sailor.update(dt, { hands: handTargets, lookAt, focus, refUp, duck: Math.max(crossDuck, manDuck) });
+    lookAt.hook = hk.working ? hk.look : null;
+    if (hk.working) focus = 'hook';
+    sailor.update(dt, { hands: handTargets, lookAt, focus, refUp, duck: Math.max(crossDuck, manDuck, hk.duck) });
+    hook.placePole(group, sailor.hands);
 
-    // хвост шкота идёт через руку (СК лодки)
+    // хвост шкота идёт через руку (СК лодки); с крюком шкот закреплён
     sailor.hands[fwd].getWorldPosition(sheetLocal);
-    rig.update(boat, time, crew.visible ? group.worldToLocal(sheetLocal) : null);
+    rig.update(boat, time, helm ? group.worldToLocal(sheetLocal) : null);
   }
   let lastTime = null, lastSheet = 0, sheetRate = 0;
   const DEFAULT_SEAT = { side: 1, hike: false };
@@ -670,5 +709,5 @@ export function createBoatMesh() {
   const handTargets = [null, null];
 
   // rudderState — для стенда и отладки: видимый угол руля и точка хвата на удлинителе
-  return { group, update, eyeWorld, bowWorld, setCrewVisible, sailor, rudderState: () => ({ visRudder, gripS }) };
+  return { group, update, eyeWorld, bowWorld, setCrewVisible, sailor, hook, rudderState: () => ({ visRudder, gripS }) };
 }

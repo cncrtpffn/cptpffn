@@ -801,6 +801,7 @@ let last = performance.now();
 let acc = 0;
 let contactSeen = 0;
 let telegraphAxis = 0; // телеграф переключается по фронту: удержание ↑ — один шаг
+const meshCtx = { push, depthAt: shoreMap.depthAt };
 let driftUi = 0; // во время смены погоды панель обновляет баллы Бофорта два раза в секунду
 function frame(now) {
   requestAnimationFrame(frame);
@@ -859,7 +860,7 @@ function step(now) {
       if (k.speed > 0.3) hud.toast(t(k.kind === 'pier' ? 'toast.hitPier' : k.kind === 'mark' ? 'toast.hitMark' : 'toast.hitBuoy'), k.kind === 'mark' ? 'soft' : '');
     }
   }
-  boatMesh.update(boat, simTime);
+  boatMesh.update(boat, simTime, meshCtx); // с крюком — рулевой идёт к точке и отталкивается (src/scene/boat-hook.js)
   if (!halted) {
     tick('bowspray', () => bowSpray.update(dt, boat, waves, boatMesh));
     tick('bowwave', () => bowWave.update(dt, simTime, boat, waves, boatMesh, env));
