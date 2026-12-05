@@ -213,6 +213,7 @@ export function createSailor({ seed = 1 } = {}) {
   // ---- руки: сферы, висят у боков; hands[0] — у левого бока моряка (−X), hands[1] — у правого (+X) ----
   const HAND_R = 0.058;
   const REST = [-1, 1].map((sx) => V(0.32 * sx, 0.16, 0.02));
+  const SWING_Z = 0.13, SWING_Y = 0.035; // м: мах руки вперёд-назад при ходьбе (ctx.swing = ±1) и подъём на краях
   const hands = REST.map((p) => {
     const h = add(new THREE.Mesh(new THREE.SphereGeometry(HAND_R, 24, 16), MAT.skin), group);
     h.position.copy(p);
@@ -295,7 +296,8 @@ export function createSailor({ seed = 1 } = {}) {
   //   focus — ключ из lookAt, на который смотреть сейчас (жест при манёвре);
   //   refUp — мировой «верх» лодки: торс и голова частично компенсируют его отклонение от вертикали (крен, дифферент);
   //   duck — 0..1, пригнуться (под гиком при пересадке и переброске);
-  //   hands: [Vector3|null, Vector3|null] — мировые цели центров рук (null — поза покоя).
+  //   hands: [Vector3|null, Vector3|null] — мировые цели центров рук (null — поза покоя);
+  //   swing — −1..1, мах рук при ходьбе (sailor-gait.js): свободная рука уходит вперёд-назад от позы покоя, руки — в противофазе.
   // Цель руки ограничивается досягаемостью REACH от плеча; рука догоняет цель пружиной с критическим демпфированием.
   function update(dt, ctx = {}) {
     const step = dt > 0 ? dt : 0;
@@ -413,7 +415,11 @@ export function createSailor({ seed = 1 } = {}) {
         const sh = shoulderLocal(i, shTmp);
         off.subVectors(tgt, sh);
         if (off.length() > REACH) tgt.copy(sh).addScaledVector(off.normalize(), REACH);
-      } else tgt.copy(REST[i]).applyEuler(torso.rotation).add(torso.position);
+      } else {
+        tgt.copy(REST[i]);
+        if (ctx.swing) { const sw = ctx.swing * (i ? -1 : 1); tgt.z += SWING_Z * sw; tgt.y += SWING_Y * Math.abs(sw); }
+        tgt.applyEuler(torso.rotation).add(torso.position);
+      }
       const h = hands[i].position;
       if (step <= 0) { h.copy(tgt); vel[i].set(0, 0, 0); continue; }
       // x'' = ω²(цель − x) − 2ω·x'

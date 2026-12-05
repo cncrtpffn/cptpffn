@@ -670,7 +670,7 @@ export function createBoatMesh() {
     refUp.set(0, 1, 0).applyQuaternion(group.quaternion);
     lookAt.hook = hk.working ? hk.look : null;
     if (hk.working) focus = 'hook';
-    sailor.update(dt, { hands: handTargets, lookAt, focus, refUp, duck: Math.max(crossDuck, manDuck, hk.duck) });
+    sailor.update(dt, { hands: handTargets, lookAt, focus, refUp, duck: Math.max(crossDuck, manDuck, hk.duck), swing: hk.swing });
     hook.placePole(group, sailor.hands);
 
     // хвост шкота идёт через руку (СК лодки); с крюком шкот закреплён

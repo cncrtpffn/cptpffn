@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from './merge-static.js';
 import { obstaclePoint } from '../physics/obstacles.js';
+import { createGait } from './sailor-gait.js';
 
 // Отпорный крюк и рулевой в режиме «Отталкивать» (src/physics/push.js).
 // Рулевой идёт от сиденья к точке (push.station: комингс своего борта, нос, корма) по пути из boat-mesh.js,
@@ -40,6 +41,8 @@ const nearAngle = (from, to) => to + 2 * Math.PI * Math.round((from - to) / (2 *
 //   travel: true — по пути смотреть вперёд по ходу (на нос и корму); false — короткая пересадка (комингс) }
 export function createBoatHook({ mat, station }) {
   const pole = buildPole(mat);
+  const gait = createGait(); // шаги, раскачка и наклоны в пути (sailor-gait.js)
+  let walking = false;
 
   // u — видимый путь 0…1 (0 — сиденье, 1 — точка); key — для какой точки построен путь
   let u = 0, key = '', way = null, lens = null, total = 0;
@@ -52,7 +55,7 @@ export function createBoatHook({ mat, station }) {
   const hands = [new THREE.Vector3(), new THREE.Vector3()], handTargets = [null, null];
   const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), qGroup = new THREE.Quaternion();
   const obsPt = { x: 0, z: 0 };
-  const res = { active: false, working: false, hands: handTargets, look: tipW, duck: 0 };
+  const res = { active: false, working: false, hands: handTargets, look: tipW, duck: 0, swing: 0 };
 
   function buildWay(st, seatPos) {
     way = [seatPos.clone(), ...st.path, st.pos];
@@ -86,18 +89,18 @@ export function createBoatHook({ mat, station }) {
     res.active = u > 0;
     res.working = false;
     res.duck = 0;
+    res.swing = 0;
     pole.visible = false;
-    if (!res.active) { phase = -1; tipInit = false; return res; }
+    if (!res.active) { phase = -1; tipInit = false; walking = false; return res; }
 
     const [name, sideStr] = key.split(':');
     const st = station(name, +sideStr);
     buildWay(st, crew.position);
     const e = smootherstep(u);
     if (u < 1) {
-      // в пути: позиция по длине дуги, пригнувшись, с «шагами»; поворот — по ходу или плавно в позу точки
+      // в пути: позиция по длине дуги, пригнувшись, походка — sailor-gait.js; поворот — по ходу или плавно в позу точки
       along(e, tmp, tmp2);
       crew.position.copy(tmp);
-      crew.position.y += 0.025 * Math.abs(Math.sin(Math.PI * e * total / 0.35));
       const endYaw = nearAngle(seat.rotY, st.rotY);
       let yaw = seat.rotY + (endYaw - seat.rotY) * e;
       if (st.travel && tmp2.lengthSq() > 1e-8) {
@@ -105,13 +108,19 @@ export function createBoatHook({ mat, station }) {
         const wA = THREE.MathUtils.smoothstep(e * total, 0, 0.4), wB = THREE.MathUtils.smoothstep(e * total, total - 0.4, total);
         yaw = THREE.MathUtils.lerp(THREE.MathUtils.lerp(seat.rotY, go, wA), nearAngle(go, st.rotY), wB);
       }
-      crew.rotation.set(seat.lean + (st.lean - seat.lean) * e, yaw, 0, 'YXZ');
+      // ходьба — по сдвигу точки за кадр; первый кадр пути — без скачка
+      if (!walking) { gait.reset(tmp.x, tmp.z, yaw); walking = true; }
+      const g = gait.update(dt, tmp.x, tmp.z, yaw);
+      crew.position.y += g.y;
+      res.swing = g.swing;
+      crew.rotation.set(seat.lean + (st.lean - seat.lean) * e + g.pitch, yaw + g.yaw, g.roll, 'YXZ');
       res.duck = st.travel ? 0.6 * Math.sin(Math.PI * e) : 0.3 * Math.sin(Math.PI * e);
       phase = -1; tipInit = false;
       return res;
     }
 
     // на точке
+    walking = false;
     crew.position.copy(st.pos);
     crew.rotation.set(st.lean, st.rotY, 0, 'YXZ');
     if (!on || !push.ready) return res;
@@ -198,7 +207,7 @@ export function createBoatHook({ mat, station }) {
   }
 
   // reset — рулевой снова на сиденье без перехода (стенд моряка перематывает анимацию назад)
-  function reset() { u = 0; phase = -1; tipInit = false; pole.visible = false; }
+  function reset() { u = 0; phase = -1; tipInit = false; walking = false; pole.visible = false; }
 
   return { pole, update, placePole, reset, state: () => ({ u, phase, key, tip: tipW.clone() }) };
 }

@@ -6,7 +6,8 @@
   <!-- Стенд моряка и его анимаций (docs/changes/sailor-stand). Открывать с корня проекта: /src/debug/sailor-viewer.html
        Мышью — орбита (левая кнопка — вращать, правая — двигать, колесо — ближе/дальше). Анимация, объекты и ракурсы — в панели.
        Параметры URL:
-         anim — pose (неподвижный, по умолчанию) | idle (сам по себе: взгляд, моргание, дыхание) | helm (румпель и шкот) |
+         anim — pose (неподвижный, по умолчанию) | idle (сам по себе: взгляд, моргание, дыхание) |
+                gait (ходьба: вперёд, повороты налево и направо, назад — sailor-gait.js; deck=0 — без палубы) | helm (румпель и шкот) |
                 hike (банка ↔ откренка) | cross (пересадка через кокпит) | tack | gybe (повороты) | rock (качка) | walk (проход по лодке) | push (отпорный крюк);
          station — side | bow | stern (куда идёт, anim=walk|push; у walk по умолчанию bow), pside — ±1 (борт: +1 правый; там же сидит),
          hold (с на месте, anim=walk; по умолчанию 3), path (0/1 — след пути: туда зелёный, обратно оранжевый), follow (0/1 — камера за моряком);
@@ -53,6 +54,7 @@ import { DEG, BOAT } from '../config.js';
 import { createSailor } from '../scene/sailor.js';
 import { createBoatMesh } from '../scene/boat-mesh.js';
 import { TRANSIT } from '../physics/push.js';
+import { createGait } from '../scene/sailor-gait.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? parseFloat(q.get(k)) : d);
@@ -60,7 +62,7 @@ const flag = (k, d) => (q.has(k) ? num(k, 1) > 0 : d);
 
 // анимации: [ключ, подпись, нужна ли лодка (сценарий в boat-mesh.js)]
 const ANIMS = [
-  ['pose', 'неподвижный', false], ['idle', 'сам по себе', false], ['helm', 'румпель и шкот', true],
+  ['pose', 'неподвижный', false], ['idle', 'сам по себе', false], ['gait', 'ходьба', false], ['helm', 'румпель и шкот', true],
   ['hike', 'банка ↔ откренка', true], ['cross', 'пересадка через кокпит', true], ['tack', 'оверштаг', true],
   ['gybe', 'фордевинд', true], ['rock', 'качка', true], ['walk', 'проход по лодке', true], ['push', 'отпорный крюк', true],
 ];
@@ -70,14 +72,15 @@ const STATION = ['side', 'bow', 'stern'].includes(q.get('station')) ? q.get('sta
 const ON_DECK = ANIM === 'push' || ANIM === 'walk'; // рулевой уходит с сиденья к точке (boat-hook.js)
 const PSIDE = num('pside', 1) < 0 ? -1 : 1;
 const VIEWS_KEY = q.get('views') || '';
-const PHASES = VIEWS_KEY === 'phases' && (ANIM === 'walk' || ANIM === 'push'); // ключевые кадры цикла сеткой 3×2
+const PHASES = VIEWS_KEY === 'phases' && (ANIM === 'walk' || ANIM === 'push'); // ходьба без лодки — один моряк, раскадровки нет // ключевые кадры цикла сеткой 3×2
 const MULTI = VIEWS_KEY === 'turn' || VIEWS_KEY === 'hero' || PHASES;
 const LIVE = ANIM !== 'pose' && !PHASES && flag('live', true);
 const T = num('t', ANIM === 'pose' ? 0 : 3);
 const show = {
   boat: flag('boat', true), tiller: flag('tiller', true), hook: flag('hook', true),
   buoy: flag('buoy', ANIM === 'push' && STATION !== 'side'), water: flag('water', ON_DECK),
-  path: flag('path', ANIM === 'walk'),
+  path: flag('path', ANIM === 'walk' || ANIM === 'gait'),
+  deck: flag('deck', true), // ходьба: дощатая палуба под моряком (как лодка у остальных)
 };
 const DEPTH = num('depth', 1.2);
 
@@ -116,7 +119,7 @@ if (!IN_BOAT) {
   box.position.y = 0.225; box.castShadow = box.receiveShadow = true;
   scene.add(box);
   sailor = createSailor();
-  sailor.group.position.y = 0.45;
+  sailor.group.position.y = ANIM === 'gait' ? 0 : 0.45; // ходит по полу; иначе сидит на ящике
   scene.add(sailor.group);
 } else {
   mesh = createBoatMesh();
@@ -234,22 +237,87 @@ function scenario(t) {
 // сам по себе моряк переводит взгляд между «курсом» впереди, «вымпелом» наверху и сторонами (как в лодке)
 const IDLE_LOOK = { course: new THREE.Vector3(0, 1, 20), pennant: new THREE.Vector3(0.5, 6, 2) };
 
+// ---- ходьба (sailor-gait.js): замкнутый маршрут-квадрат — вперёд, повороты в обе стороны, назад ----
+// [длительность, подпись, вид: stand | move (м, < 0 — назад) | turn (°, > 0 — налево)]; ход и поворот с разгоном и торможением
+const GAIT_STEPS = [
+  [1.0, 'стоит', 'stand'], [3.2, 'вперёд 2 м', 'move', 2], [1.2, 'налево 90°', 'turn', 90], [2.6, 'вперёд 1.5 м', 'move', 1.5],
+  [1.2, 'направо 90°', 'turn', -90], [4.2, 'назад 2 м', 'move', -2], [1.2, 'налево 90°', 'turn', 90],
+  [3.4, 'назад 1.5 м', 'move', -1.5], [1.2, 'направо 90°', 'turn', -90], [1.0, 'стоит', 'stand'],
+];
+const GAIT_P = GAIT_STEPS.reduce((a, [d]) => a + d, 0);
+const GAIT_C = [-0.75, -1]; // центр квадрата — в начале координат
+const gait = createGait();
+// палуба для ходьбы: доски вдоль Z с зазорами, верх — на уровне 0 (там, где ступает моряк), чуть больше маршрута
+const deck = new THREE.Group();
+if (ANIM === 'gait') {
+  const W = 3.4, L = 3.8, PLANK = 0.14, GAP = 0.012, H = 0.06;
+  const tones = [0xc9a36b, 0xbf9660, 0xd1ad78].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+  const n = Math.floor(W / PLANK);
+  for (let i = 0; i < n; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(PLANK - GAP, H, L), tones[i % 3]);
+    b.position.set(-W / 2 + PLANK * (i + 0.5), -H / 2, 0);
+    b.receiveShadow = b.castShadow = true;
+    deck.add(b);
+  }
+  // бортик-планширь по краю: видно, где палуба кончается
+  const rail = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 });
+  for (const [w, l, x, z] of [[W + 0.1, 0.05, 0, L / 2], [W + 0.1, 0.05, 0, -L / 2], [0.05, L, W / 2, 0], [0.05, L, -W / 2, 0]]) {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, l), rail);
+    r.position.set(x, 0.025, z); r.castShadow = true;
+    deck.add(r);
+  }
+  // под палубой — корпус-брус, чтобы она не висела листом
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.5, L - 0.2), new THREE.MeshStandardMaterial({ color: 0x2f5f8a, roughness: 0.6 }));
+  hull.position.y = -H - 0.25; hull.castShadow = true;
+  deck.add(hull);
+  scene.add(deck);
+}
+const gaitPose = { x: 0, z: 0, yaw: 0, kind: 'stand' };
+function gaitAt(t) {
+  let x = 0, z = 0, yaw = 0, tc = t % GAIT_P;
+  for (const [d, name, kind, v] of GAIT_STEPS) {
+    const k = THREE.MathUtils.smootherstep(Math.min(1, tc / d), 0, 1);
+    if (kind === 'move') { const m = v * k; x += m * Math.sin(yaw); z += m * Math.cos(yaw); }
+    if (kind === 'turn') yaw += v * DEG * k;
+    if (tc < d) { phase = name; gaitPose.kind = kind === 'move' && v < 0 ? 'back' : kind; break; }
+    tc -= d;
+  }
+  gaitPose.x = x + GAIT_C[0]; gaitPose.z = z + GAIT_C[1]; gaitPose.yaw = yaw;
+  return gaitPose;
+}
+const gaitLook = { course: new THREE.Vector3() };
+function gaitStep(t, dt) {
+  const p = gaitAt(t), g = gait.update(dt, p.x, p.z, p.yaw);
+  sailor.group.position.set(p.x, g.y, p.z);
+  sailor.group.rotation.set(g.pitch, p.yaw + g.yaw, g.roll, 'YXZ');
+  // смотрит по ходу: вперёд по лицу (и когда пятится — тоже)
+  gaitLook.course.set(p.x + 5 * Math.sin(p.yaw), 1, p.z + 5 * Math.cos(p.yaw));
+  sailor.update(dt, { lookAt: gaitLook, focus: 'course', swing: g.swing });
+}
+
 // ---- время: шаги по 1/60 с от нуля; кадр t — прогон до t ----
 const STEP = 1 / 60;
 let simT = 0;
 // цикличные анимации (проход, крюк) — со шкалой времени: этапы [длительность, подпись]
-const CYCLE = ANIM === 'walk' ? WALK_STEPS : ANIM === 'push' ? PUSH_STEPS : null;
-const PERIOD = ANIM === 'walk' ? WALK_P : ANIM === 'push' ? PUSH_P : 0;
+const CYCLE = ANIM === 'walk' ? WALK_STEPS : ANIM === 'push' ? PUSH_STEPS : ANIM === 'gait' ? GAIT_STEPS : null;
+const PERIOD = ANIM === 'walk' ? WALK_P : ANIM === 'push' ? PUSH_P : ANIM === 'gait' ? GAIT_P : 0;
+const crewObj = () => (IN_BOAT ? mesh.parts.crew : sailor.group); // за кем следить, чей след
 // назад: рулевой снова на сиденье, прогон от нуля (сценарии детерминированы)
 function resetSim() {
   simT = 0;
   for (const m of meshes) m.hook.reset();
+  if (ANIM === 'gait') { const p = gaitAt(0); gait.reset(p.x, p.z, p.yaw); }
 }
 function seek(t) {
   if (t < simT - 1e-9) resetSim();
   stepTo(t);
 }
 function stepTo(t) {
+  if (ANIM === 'gait') {
+    while (simT + STEP <= t + 1e-9) { simT += STEP; gaitStep(simT, STEP); }
+    applyShow();
+    return;
+  }
   if (!IN_BOAT) {
     sailor.update(ANIM === 'pose' ? 0 : t - simT, ANIM === 'pose' ? { look: { yaw: num('yaw', 0) * DEG, pitch: num('pitch', 0) * DEG }, blink: num('blink', 0) } : { lookAt: IDLE_LOOK });
     simT = t;
@@ -268,7 +336,14 @@ function applyShow() {
   water.visible = show.water;
   floor.position.y = show.water ? -DEPTH : IN_BOAT ? -1.2 : 0;
   buoy.visible = ANIM === 'push' && show.buoy;
-  if (!IN_BOAT) { box.visible = true; return; }
+  if (trail) trail.visible = show.path;
+  if (ANIM === 'gait') {
+    // вода — ниже верха палубы (там ступает моряк), по корпусу; пол — глубже, если есть палуба или вода
+    deck.visible = show.deck;
+    water.position.y = show.deck ? -0.3 : 0;
+    floor.position.y = show.deck || show.water ? -1.2 : 0;
+  }
+  if (!IN_BOAT) { box.visible = ANIM !== 'gait'; return; }
   for (const m of meshes) {
     const P = m.parts;
     for (const c of m.group.children) {
@@ -280,19 +355,23 @@ function applyShow() {
   if (trail) trail.visible = show.path;
 }
 
-// ---- след пути рулевого за цикл: туда — зелёный, обратно — оранжевый (точки — у основания тела, над палубой) ----
+// ---- след пути за цикл: туда / вперёд — зелёный, обратно / назад — оранжевый; жёлтые точки — начала этапов ----
 let trail = null;
 function buildTrail() {
-  const out = [], back = [], marks = [], p = new THREE.Vector3();
+  const runs = [], marks = [], p = new THREE.Vector3();
   const starts = []; let acc = 0;
   for (const [d] of CYCLE) { starts.push(acc); acc += d; }
   resetSim();
   let k = 0;
   for (let t = STEP; t <= PERIOD; t += STEP) {
-    scenario(t); mesh.update(boat, t, ctx);
-    mesh.parts.crew.getWorldPosition(p);
+    if (ANIM === 'gait') gaitStep(t, STEP);
+    else { scenario(t); mesh.update(boat, t, ctx); }
+    crewObj().getWorldPosition(p);
     p.y += 0.03;
-    (t < starts[2] ? out : back).push(p.clone());
+    // цвет: проход и крюк — туда до точки, потом обратно; ходьба — назад оранжевым
+    const backward = ANIM === 'gait' ? gaitPose.kind === 'back' : t >= starts[2];
+    if (!runs.length || runs[runs.length - 1].backward !== backward) runs.push({ backward, pts: runs.length ? [runs[runs.length - 1].pts.at(-1)] : [] });
+    runs[runs.length - 1].pts.push(p.clone());
     while (k < starts.length && t >= starts[k]) { marks.push(p.clone()); k++; } // метка: где рулевой в начале этапа
   }
   resetSim();
@@ -308,7 +387,8 @@ function buildTrail() {
     l.renderOrder = 5;
     trail.add(l);
   };
-  line(out, 0x2ecc71); line(back.map((v) => v.clone().setY(v.y + 0.05)), 0xff9f43); // обратно — тем же путём, чуть выше, чтобы не сливался
+  // назад / обратно — оранжевым и чуть выше: на проходе идёт тем же путём, иначе слился бы
+  for (const r of runs) r.backward ? line(r.pts.map((v) => v.clone().setY(v.y + 0.05)), 0xff9f43) : line(r.pts, 0x2ecc71);
   const dot = new THREE.SphereGeometry(0.045, 10, 8), dotMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, depthTest: false });
   for (const m of marks) { const b = new THREE.Mesh(dot, dotMat); b.position.copy(m); b.renderOrder = 6; trail.add(b); }
   scene.add(trail);
@@ -322,8 +402,8 @@ if (IN_BOAT) {
   if (ANIM === 'walk') focus.set(0, 0.9, STATION === 'bow' ? -0.6 : STATION === 'stern' ? 1.6 : 0.8); // весь путь в кадре
   else if (ANIM === 'push' && STATION !== 'side') focus.set(0, 0.9, STATION === 'bow' ? -2.2 : 2.6);
   else { mesh.parts.crew.getWorldPosition(focus); focus.y += 0.45; }
-} else focus.set(0, 0.92, 0);
-const R = ANIM === 'walk' ? 7.5 : IN_BOAT ? 5.5 : 3.2;
+} else focus.set(0, ANIM === 'gait' ? 0.5 : 0.92, 0);
+const R = ANIM === 'walk' ? 7.5 : ANIM === 'gait' ? 6 : IN_BOAT ? 5.5 : 3.2;
 const TURN = [[35, '3/4'], [90, 'сбоку'], [0, 'спереди'], [180, 'сзади']];
 const HERO = [[-25, '3/4 слева'], [25, '3/4 справа'], [0, 'спереди'], [140, '3/4 сзади']];
 // куда смотрит моряк (камера 3/4 к лицу): сам по себе — на +Z; у румпеля — к противоположному борту;
@@ -333,7 +413,7 @@ const face = !IN_BOAT ? 0 : ANIM === 'walk' ? PSIDE * 1.23 - 35 * DEG : ANIM !==
   : { bow: Math.PI, stern: 0, side: Math.atan2(PSIDE, 0) }[STATION];
 let VIEWS = (VIEWS_KEY === 'hero' ? HERO : TURN).map(([a, name]) => {
   const ang = face + a * DEG;
-  return [[focus.x + R * Math.sin(ang), focus.y + (ANIM === 'walk' ? 2.6 : IN_BOAT ? 1.0 : 0.3), focus.z + R * Math.cos(ang)], focus.toArray(), IN_BOAT ? 40 : 24, name];
+  return [[focus.x + R * Math.sin(ang), focus.y + (ANIM === 'walk' ? 2.6 : ANIM === 'gait' ? 2.2 : IN_BOAT ? 1.0 : 0.3), focus.z + R * Math.cos(ang)], focus.toArray(), IN_BOAT || ANIM === 'gait' ? 40 : 24, name];
 });
 if (q.has('cam')) { const v = q.get('cam').split(',').map(Number); VIEWS[0] = [v.slice(0, 3), v.slice(3, 6), VIEWS[0][2], 'cam']; }
 // раскадровка: одна камера, 6 кадров — по мешу лодки на кадр, каждый прогнан до своего момента
@@ -380,7 +460,7 @@ let follow = flag('follow', false);
 const crewW = new THREE.Vector3(), crewLast = new THREE.Vector3();
 let crewInit = false;
 function followCrew(cam) {
-  mesh.parts.crew.getWorldPosition(crewW);
+  crewObj().getWorldPosition(crewW);
   if (crewInit) {
     const d = crewW.clone().sub(crewLast);
     cam.position.add(d);
@@ -446,8 +526,17 @@ if (IN_BOAT) {
   toggle('water', 'вода');
   toggle('path', 'след пути', !!CYCLE);
 }
+if (ANIM === 'gait') {
+  sep('объекты');
+  for (const [key, name] of [['deck', 'палуба'], ['water', 'вода'], ['path', 'след пути']]) {
+    row(name, check(show[key])).addEventListener('change', (e) => {
+      show[key] = e.target.checked; q.set(key, show[key] ? '1' : '0');
+      history.replaceState(null, '', '?' + q.toString()); applyShow(); render();
+    });
+  }
+}
 sep('просмотр');
-row('ракурсы', select([['', 'орбита'], ['turn', '4 ракурса'], ['hero', '«геройские»'], ...(CYCLE ? [['phases', 'раскадровка']] : [])], VIEWS_KEY))
+row('ракурсы', select([['', 'орбита'], ['turn', '4 ракурса'], ['hero', '«геройские»'], ...(CYCLE && IN_BOAT ? [['phases', 'раскадровка']] : [])], VIEWS_KEY))
   .addEventListener('change', (e) => go({ views: e.target.value || null }));
 // вживую / пауза — без перезагрузки (у цикличных — ещё и кнопкой на шкале)
 let playing = LIVE;
